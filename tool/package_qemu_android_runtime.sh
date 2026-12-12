@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+report_failure() {
+  local status=$?
+  local line="${BASH_LINENO[0]:-unknown}"
+  local command="${BASH_COMMAND:-unknown}"
+  printf '::error title=QEMU runtime packaging::failed at line %s (exit %s): %s\n' "$line" "$status" "$command"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    printf '\n> QEMU runtime packaging failed at line `%s`, exit `%s`: `%s`\n' "$line" "$status" "$command" >> "$GITHUB_STEP_SUMMARY"
+  fi
+  exit "$status"
+}
+trap report_failure ERR
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT_DIR="${1:-$ROOT/build/qemu-android-prototype}"
 CONTAINER_NAME="${CONTAINER_NAME:-termux-package-builder}"
@@ -21,10 +33,16 @@ fi
 
 rm -rf "$RUNTIME" "$PREFIX_LIBS"
 mkdir -p "$RUNTIME/bin" "$RUNTIME/lib" "$RUNTIME/share/qemu" "$PREFIX_LIBS"
+echo "Staging QEMU executable from $BINARY"
 cp "$BINARY" "$RUNTIME/bin/qemu-system-aarch64"
+echo "Copying Android/Bionic dependency library tree from $CONTAINER_NAME:$PREFIX/lib"
 docker cp "$CONTAINER_NAME:$PREFIX/lib/." "$PREFIX_LIBS/"
 if docker exec "$CONTAINER_NAME" test -d "$PREFIX/share/qemu/keymaps"; then
+  echo 'Copying QEMU keymaps'
   docker cp "$CONTAINER_NAME:$PREFIX/share/qemu/keymaps" "$RUNTIME/share/qemu/"
+else
+  echo "No keymap tree in $PREFIX/share/qemu/keymaps; checking extracted QEMU package contents."
+  find "$PACKAGE_ROOT" -path '*/share/qemu/keymaps' -type d -print
 fi
 
 # Resolve the complete ELF DT_NEEDED closure from the Android/Bionic package
