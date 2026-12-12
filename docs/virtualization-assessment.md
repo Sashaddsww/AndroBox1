@@ -23,9 +23,13 @@
 
 Лучше всего соответствует VMOS/Virtual Master по скорости и пользовательскому сценарию. Требует собственного или поддерживаемого open-source runtime, совместимой гостевой rootfs и моста для системных сервисов, Binder, графики, ввода, файлов и APK. Нельзя копировать закрытый код или образы коммерческих приложений. Найденный открытый проект Twoyi полезен как техническая отправная точка, но он архивирован, прекращён, рассчитан на старые версии Android, а его README отдельно отмечает отсутствие исходников гостевого ROM — это не готовый современный backend для AndroBox.
 
-### B. QEMU TCG full-system backend
+### B. QEMU TCG full-system backend — выбран для первого runtime spike
 
 Более независим от Android framework и естественно принимает совместимые bootable disk/ISO-образы. Это хороший путь к реальному первому запуску Linux-гостя и затем конкретного Android guest image. Цена — более медленная эмуляция, большой размер runtime/образов, энергопотребление и требования к разрешённым Android способам исполнения нативного движка. Android phone OTA/LineageOS zip сам по себе не является QEMU-образом.
+
+Первый технический target: `qemu-system-aarch64` для `arm64-v8a`, headless, с TCG и управлением через локальный QEMU monitor; аппаратный KVM ускоритель — необязательный capability, никогда не считать его доступным только по признаку AVF. Android ARM64 выбран первым из-за основного сценария AndroBox на ARM64 телефонах; x86_64-гость может эмулироваться программно позднее, если размер и скорость останутся приемлемыми.
+
+В качестве свидетельства Android-specific feasibility изучена сборка Termux QEMU: её public recipe собирает `aarch64-softmmu` и содержит отдельные compatibility patches, в том числе обход для tagged pointers на Android 12+. Это снижает риск, но не доказывает, что произвольный QEMU Linux-бинарник заработает в APK. AndroBox должен собрать/получить runtime для Android/Bionic, проверить все ELF-зависимости и лицензии, а затем пройти Android device smoke test. Не копировать runtime или код PocketVM: публичный репозиторий PocketVM на момент анализа не объявляет лицензию.
 
 ## Инженерный порядок работ
 
@@ -40,4 +44,5 @@
 - [AOSP: AVF API и его ограничения](https://android.googlesource.com/platform/packages/modules/Virtualization/+/refs/tags/aml_net_351410000/libs/framework-virtualization/README.md)
 - [twoyi: открытый Android-on-Android проект и его статус](https://github.com/twoyi/twoyi)
 - [Vectras VM: QEMU-приложение для Android, GPL-2.0](https://github.com/xoureldeen/Vectras-VM-Android)
+- [Termux QEMU Android build recipe и compatibility patches](https://github.com/termux/termux-packages/tree/master/packages/qemu-system-x86-64-headless)
 - [Публичная техническая оценка Android-on-Android реализаций](https://github.com/xiaomianguan/android-on-android)
