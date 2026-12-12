@@ -24,6 +24,8 @@ void main() {
           mimeType: 'application/octet-stream',
           sizeBytes: 4096,
           addedAt: createdAt,
+          localPath: '/data/data/com.androbox.app/files/system-images/lineage.img',
+          format: 'qemu_disk_candidate',
         ),
       );
 
@@ -34,6 +36,8 @@ void main() {
       expect(restored.ramAllocation, RamAllocation.automatic);
       expect(restored.ramSummary, 'Авто · ориентир 2 GB');
       expect(restored.image?.uri, profile.image?.uri);
+      expect(restored.image?.localPath, profile.image?.localPath);
+      expect(restored.image?.format, 'qemu_disk_candidate');
       expect(restored.state, DeviceState.configured);
     });
 

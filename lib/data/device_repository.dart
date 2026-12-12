@@ -70,8 +70,8 @@ class DeviceRepository extends ChangeNotifier {
     _profiles = _profiles.where((profile) => profile.id != id).toList();
     notifyListeners();
     for (final profile in removed) {
-      final uri = profile.image?.uri;
-      if (uri != null) await _releaseIfUnreferenced(uri);
+      final image = profile.image;
+      if (image != null) await _deleteIfUnreferenced(image);
     }
     await _persist();
   }
@@ -84,16 +84,24 @@ class DeviceRepository extends ChangeNotifier {
   }
 
   Future<void> removeImage(String uri) async {
+    final removed = _images.where((image) => image.uri == uri).toList();
     _images = _images.where((image) => image.uri != uri).toList();
     notifyListeners();
-    await _releaseIfUnreferenced(uri);
+    for (final image in removed) {
+      await _deleteIfUnreferenced(image);
+    }
     await _persist();
   }
 
-  Future<void> _releaseIfUnreferenced(String uri) async {
-    final stillUsedByProfile = _profiles.any((profile) => profile.image?.uri == uri);
-    final stillInLibrary = _images.any((image) => image.uri == uri);
-    if (!stillUsedByProfile && !stillInLibrary) await _bridge.releaseImageAccess(uri);
+  Future<void> _deleteIfUnreferenced(SystemImage image) async {
+    final stillUsedByProfile = _profiles.any((profile) => profile.image?.uri == image.uri);
+    final stillInLibrary = _images.any((stored) => stored.uri == image.uri);
+    if (stillUsedByProfile || stillInLibrary) return;
+    if (image.localPath.isNotEmpty) {
+      await _bridge.deleteStoredImage(image.localPath);
+    } else {
+      await _bridge.releaseImageAccess(image.uri);
+    }
   }
 
   Future<void> _persist() => _bridge.saveData(_profiles, _images);

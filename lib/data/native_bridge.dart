@@ -10,12 +10,16 @@ class PickedSystemImage {
     required this.uri,
     required this.mimeType,
     required this.sizeBytes,
+    required this.localPath,
+    required this.format,
   });
 
   final String name;
   final String uri;
   final String mimeType;
   final int sizeBytes;
+  final String localPath;
+  final String format;
 }
 
 /// Small Android boundary: persist metadata, inspect the host, and open SAF.
@@ -59,11 +63,24 @@ class NativeBridge {
         uri: result['uri'] as String? ?? '',
         mimeType: result['mimeType'] as String? ?? 'application/octet-stream',
         sizeBytes: (result['sizeBytes'] as num?)?.toInt() ?? 0,
+        localPath: result['localPath'] as String? ?? '',
+        format: result['format'] as String? ?? 'unknown',
       );
     } on MissingPluginException {
       return null;
     } on PlatformException catch (error) {
       throw StateError(error.message ?? 'Не удалось открыть системный выбор файлов.');
+    }
+  }
+
+  Future<void> deleteStoredImage(String localPath) async {
+    if (localPath.isEmpty) return;
+    try {
+      await _channel.invokeMethod<bool>('deleteStoredImage', localPath);
+    } on MissingPluginException {
+      // No private Android file exists on non-Android platforms.
+    } on PlatformException {
+      // The saved metadata is still removable if cleanup fails.
     }
   }
 

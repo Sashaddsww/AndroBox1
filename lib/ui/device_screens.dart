@@ -59,7 +59,7 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
       final picked = await widget.bridge.pickSystemImage();
       if (picked == null || !mounted) return;
       final image = SystemImage(name: picked.name, uri: picked.uri, mimeType: picked.mimeType,
-        sizeBytes: picked.sizeBytes, addedAt: DateTime.now());
+        sizeBytes: picked.sizeBytes, addedAt: DateTime.now(), localPath: picked.localPath, format: picked.format);
       await widget.repository.addImage(image);
       if (mounted) setState(() => _selectedImage = image);
     } catch (error) {

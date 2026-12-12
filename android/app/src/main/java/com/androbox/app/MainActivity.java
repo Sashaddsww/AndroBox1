@@ -5,7 +5,9 @@ import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.StatFs;
 import android.provider.OpenableColumns;
 
 import androidx.annotation.NonNull;
@@ -15,8 +17,16 @@ import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodChannel;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Android-only integration for local metadata and the system document picker. */
 public class MainActivity extends FlutterActivity {
@@ -24,6 +34,9 @@ public class MainActivity extends FlutterActivity {
     private static final String PREFS = "androbox_local";
     private static final String STATE_KEY = "device_profiles_v1";
     private static final int PICK_IMAGE_REQUEST = 4107;
+    private static final long MIN_FREE_BYTES = 128L * 1024L * 1024L;
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private MethodChannel.Result pendingImageResult;
 
     @Override
@@ -42,6 +55,10 @@ public class MainActivity extends FlutterActivity {
                             getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                                     .putString(STATE_KEY, value).apply();
                             result.success(null);
+                            break;
+                        case "deleteStoredImage":
+                            String imagePath = call.arguments instanceof String ? (String) call.arguments : "";
+                            result.success(deleteStoredImage(imagePath));
                             break;
                         case "releaseImageAccess":
                             String uriValue = call.arguments instanceof String ? (String) call.arguments : "";
@@ -114,29 +131,108 @@ public class MainActivity extends FlutterActivity {
             return;
         }
         Uri uri = data.getData();
+        ioExecutor.execute(() -> copySystemImage(uri, callback));
+    }
+
+    private void copySystemImage(Uri sourceUri, MethodChannel.Result callback) {
+        File tempFile = null;
         try {
-            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (SecurityException ignored) {
-            // Some document providers do not offer persistable grants.
-        }
-        String name = uri.getLastPathSegment() == null ? "system-image" : uri.getLastPathSegment();
-        long size = 0;
-        try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                int sizeColumn = cursor.getColumnIndex(OpenableColumns.SIZE);
-                if (nameColumn >= 0) name = cursor.getString(nameColumn);
-                if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) size = cursor.getLong(sizeColumn);
+            String name = sourceUri.getLastPathSegment() == null ? "system-image" : sourceUri.getLastPathSegment();
+            long reportedSize = 0;
+            try (Cursor cursor = getContentResolver().query(sourceUri, null, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int nameColumn = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    int sizeColumn = cursor.getColumnIndex(OpenableColumns.SIZE);
+                    if (nameColumn >= 0) name = cursor.getString(nameColumn);
+                    if (sizeColumn >= 0 && !cursor.isNull(sizeColumn)) reportedSize = cursor.getLong(sizeColumn);
+                }
             }
-        } catch (Exception ignored) {
-            // Name and unknown size remain useful if a provider omits metadata.
+
+            File imageDirectory = new File(getFilesDir(), "system-images");
+            if (!imageDirectory.exists() && !imageDirectory.mkdirs()) {
+                throw new IllegalStateException("Не удалось создать хранилище образов.");
+            }
+            StatFs storage = new StatFs(getFilesDir().getAbsolutePath());
+            long available = storage.getAvailableBytes();
+            if (reportedSize > 0 && reportedSize + MIN_FREE_BYTES > available) {
+                throw new IllegalStateException("Недостаточно места: оставь минимум 128 MB свободными.");
+            }
+
+            String extension = safeExtension(name);
+            String storedName = UUID.randomUUID().toString() + extension;
+            tempFile = new File(imageDirectory, storedName + ".part");
+            File destination = new File(imageDirectory, storedName);
+            long copied = 0;
+            byte[] buffer = new byte[1024 * 1024];
+            try (InputStream input = getContentResolver().openInputStream(sourceUri);
+                 OutputStream output = new FileOutputStream(tempFile)) {
+                if (input == null) throw new IllegalStateException("Поставщик файлов не открыл выбранный файл.");
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, read);
+                    copied += read;
+                    if ((copied & ((64L * 1024L * 1024L) - 1L)) < buffer.length) {
+                        StatFs current = new StatFs(getFilesDir().getAbsolutePath());
+                        if (current.getAvailableBytes() < MIN_FREE_BYTES) {
+                            throw new IllegalStateException("Импорт остановлен: на телефоне нужно оставить 128 MB свободными.");
+                        }
+                    }
+                }
+                output.flush();
+            }
+            if (reportedSize > 0 && copied != reportedSize) {
+                throw new IllegalStateException("Файл скопирован не полностью. Попробуй выбрать его ещё раз.");
+            }
+            if (!tempFile.renameTo(destination)) {
+                throw new IllegalStateException("Не удалось сохранить копию образа.");
+            }
+            tempFile = null;
+
+            String mime = getContentResolver().getType(sourceUri);
+            Map<String, Object> picked = new HashMap<>();
+            picked.put("name", name);
+            picked.put("uri", Uri.fromFile(destination).toString());
+            picked.put("localPath", destination.getAbsolutePath());
+            picked.put("mimeType", mime == null ? "application/octet-stream" : mime);
+            picked.put("sizeBytes", copied);
+            picked.put("format", classifyImage(name));
+            mainHandler.post(() -> callback.success(picked));
+        } catch (Exception error) {
+            if (tempFile != null && tempFile.exists()) tempFile.delete();
+            String message = error.getMessage() == null ? "Не удалось импортировать файл." : error.getMessage();
+            mainHandler.post(() -> callback.error("image_import_failed", message, null));
         }
-        Map<String, Object> picked = new HashMap<>();
-        picked.put("name", name);
-        picked.put("uri", uri.toString());
-        picked.put("mimeType", getContentResolver().getType(uri) == null
-                ? "application/octet-stream" : getContentResolver().getType(uri));
-        picked.put("sizeBytes", size);
-        callback.success(picked);
+    }
+
+    private String safeExtension(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        int dot = lower.lastIndexOf('.');
+        if (dot < 0 || dot == lower.length() - 1) return ".bin";
+        String extension = lower.substring(dot).replaceAll("[^a-z0-9.]", "");
+        return extension.length() > 12 ? ".bin" : extension;
+    }
+
+    private String classifyImage(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        if (lower.matches("rom_.*\\.zip")) return "vendor_rom_archive";
+        if (lower.endsWith(".apk")) return "android_package";
+        if (lower.endsWith(".qcow2") || lower.endsWith(".qcow") || lower.endsWith(".img")
+                || lower.endsWith(".raw") || lower.endsWith(".iso") || lower.endsWith(".vmdk")
+                || lower.endsWith(".vdi") || lower.endsWith(".vhdx")) return "qemu_disk_candidate";
+        if (lower.endsWith(".zip")) return "archive";
+        if (lower.contains("overlay") || lower.contains("bootanimation")) return "overlay_asset";
+        return "unknown";
+    }
+
+    private boolean deleteStoredImage(String path) {
+        if (path == null || path.isEmpty()) return false;
+        try {
+            File directory = new File(getFilesDir(), "system-images").getCanonicalFile();
+            File candidate = new File(path).getCanonicalFile();
+            if (candidate.getParentFile() == null || !candidate.getParentFile().equals(directory)) return false;
+            return !candidate.exists() || candidate.delete();
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 }

@@ -25,6 +25,8 @@ class SystemImage {
     required this.mimeType,
     required this.sizeBytes,
     required this.addedAt,
+    this.localPath = '',
+    this.format = 'unknown',
   });
 
   final String name;
@@ -32,6 +34,8 @@ class SystemImage {
   final String mimeType;
   final int sizeBytes;
   final DateTime addedAt;
+  final String localPath;
+  final String format;
 
   Map<String, Object?> toJson() => {
         'name': name,
@@ -39,6 +43,8 @@ class SystemImage {
         'mimeType': mimeType,
         'sizeBytes': sizeBytes,
         'addedAt': addedAt.toIso8601String(),
+        'localPath': localPath,
+        'format': format,
       };
 
   factory SystemImage.fromJson(Map<String, Object?> json) => SystemImage(
@@ -47,6 +53,8 @@ class SystemImage {
         mimeType: json['mimeType'] as String? ?? 'application/octet-stream',
         sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
         addedAt: DateTime.tryParse(json['addedAt'] as String? ?? '') ?? DateTime.now(),
+        localPath: json['localPath'] as String? ?? '',
+        format: json['format'] as String? ?? 'unknown',
       );
 }
 

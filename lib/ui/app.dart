@@ -252,10 +252,10 @@ class _SystemsScreenState extends State<SystemsScreen> {
       final picked = await widget.bridge.pickSystemImage();
       if (picked == null || !mounted) return;
       final image = SystemImage(name: picked.name, uri: picked.uri, mimeType: picked.mimeType,
-        sizeBytes: picked.sizeBytes, addedAt: DateTime.now());
+        sizeBytes: picked.sizeBytes, addedAt: DateTime.now(), localPath: picked.localPath, format: picked.format);
       await widget.repository.addImage(image);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Образ «${picked.name}» добавлен как файл. Запуск пока не поддерживается.')),
+        SnackBar(content: Text('«${picked.name}» скопирован в AndroBox. Загрузочность пока не проверена.')),
       );
     } catch (error) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString().replaceFirst('Bad state: ', ''))));
@@ -476,7 +476,7 @@ class _ImageImportHero extends StatelessWidget {
       const SizedBox(height: 14),
       const Text('Добавь свою сборку', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
       const SizedBox(height: 6),
-      const Text('Выбери образ Android или LineageOS в хранилище. Файл не копируется: AndroBox хранит выданный Android доступ к нему.',
+      const Text('Файл будет скопирован в хранилище AndroBox, чтобы будущий runtime мог открыть его без зависимости от исходной папки.',
         style: TextStyle(color: AppColors.muted, fontSize: 12, height: 1.5)),
       const SizedBox(height: 15),
       SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: onPressed,
@@ -499,7 +499,8 @@ class _ImageTile extends StatelessWidget {
       const SizedBox(width: 11),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(image.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 4), Text('${_formatBytes(image.sizeBytes)} · ссылка на файл', style: const TextStyle(color: AppColors.muted, fontSize: 10)),
+        const SizedBox(height: 4), Text('${_formatBytes(image.sizeBytes)} · ${_imageFormatLabel(image.format)}',
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 10)),
       ])),
       IconButton(tooltip: 'Убрать из библиотеки', onPressed: onDelete, icon: const Icon(Icons.more_horiz_rounded, color: AppColors.muted)),
     ]),
@@ -513,7 +514,7 @@ class _CompatibilityNote extends StatelessWidget {
     decoration: BoxDecoration(color: AppColors.accentSurface.withOpacity(.52), borderRadius: BorderRadius.circular(15)),
     child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Icon(Icons.info_outline_rounded, size: 17, color: AppColors.accent), SizedBox(width: 9),
-      Expanded(child: Text('Выбор файла не проверяет его загрузочность. Образы LineageOS часто связаны с конкретной моделью, ядром и vendor-разделом.',
+      Expanded(child: Text('Импорт не проверяет загрузочность. ZIP вида rom_… от Virtual Master помечается как фирменный ROM-архив, а не как готовый QEMU-диск; для запуска нужен совместимый формат и backend.',
         style: TextStyle(color: Color(0xFFC4CEE9), fontSize: 11, height: 1.5))),
     ]));
 }
@@ -618,6 +619,15 @@ class _SpecChip extends StatelessWidget {
     child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 12, color: AppColors.muted), const SizedBox(width: 5),
       Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 10))]));
 }
+
+String _imageFormatLabel(String format) => switch (format) {
+      'qemu_disk_candidate' => 'кандидат QEMU-образа · не проверен',
+      'vendor_rom_archive' => 'ROM-архив Virtual Master · не загружается напрямую',
+      'android_package' => 'APK · приложение, не система',
+      'overlay_asset' => 'дополнение, не система',
+      'archive' => 'архив · не проверен',
+      _ => 'формат не проверен',
+    };
 
 String _formatBytes(int bytes) {
   if (bytes <= 0) return 'размер неизвестен';
