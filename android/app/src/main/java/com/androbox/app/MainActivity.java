@@ -137,14 +137,21 @@ public class MainActivity extends FlutterActivity {
 
             File runtimeDirectory = new File(getFilesDir(), "qemu-runtime-" + QEMU_RUNTIME_VERSION);
             if (!runtimeDirectory.isDirectory()) installQemuRuntime(runtimeDirectory);
-            File qemu = new File(runtimeDirectory, "bin/qemu-system-aarch64");
+            // Android may deny execve() for files unpacked into app files/. Ship the
+            // same PIE executable as an ABI-matched JNI library so PackageManager
+            // extracts it into the app's nativeLibraryDir with executable labeling.
+            File qemu = new File(getApplicationInfo().nativeLibraryDir,
+                    "libqemu-system-aarch64.so");
             File libraryDirectory = new File(runtimeDirectory, "lib");
             if (!qemu.isFile() || !qemu.canExecute()) {
-                return runtimeUnavailable("QEMU не установлен или Android запретил запуск бинарного файла.");
+                return runtimeUnavailable("В APK отсутствует исполняемый QEMU в nativeLibraryDir. Установи APK из сборки с QEMU runtime.");
             }
-
+            String expectedHash = readRuntimeBinaryHash(new File(runtimeDirectory, "manifest.txt"));
+            if (expectedHash.isEmpty() || !expectedHash.equalsIgnoreCase(sha256(qemu))) {
+                return runtimeUnavailable("SHA-256 QEMU в APK не совпал с runtime manifest.");
+            }
             if (!isAarch64Elf(qemu)) {
-                return runtimeUnavailable("Бинарный файл runtime не является ARM64 ELF.");
+                return runtimeUnavailable("Бинарный файл QEMU из APK не является ARM64 ELF.");
             }
 
             File outputFile = new File(getCacheDir(), "qemu-runtime-probe.txt");
@@ -247,9 +254,9 @@ public class MainActivity extends FlutterActivity {
             deleteRecursively(temporary);
             throw new IllegalStateException("Runtime bundle содержит не ARM64 ELF.");
         }
-        if (!qemu.setReadable(true, true) || !qemu.setExecutable(true, true) || !qemu.setWritable(false, false)) {
+        if (!qemu.setReadable(true, true) || !qemu.setWritable(false, false)) {
             deleteRecursively(temporary);
-            throw new IllegalStateException("Не удалось выставить безопасные права для QEMU.");
+            throw new IllegalStateException("Не удалось выставить безопасные права для runtime bundle.");
         }
         makeReadOnly(temporary);
         if (destination.exists()) deleteRecursively(destination);
@@ -268,7 +275,6 @@ public class MainActivity extends FlutterActivity {
             } else {
                 child.setReadable(true, true);
                 child.setWritable(false, false);
-                if ("qemu-system-aarch64".equals(child.getName())) child.setExecutable(true, true);
             }
         }
     }

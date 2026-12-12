@@ -23,9 +23,9 @@
 
 - [x] Зафиксировать QEMU 11.1.4, Termux recipe revision, динамические зависимости и license/source references; бинарники runtime остаются CI-артефактом, а не Git-файлами.
 - [x] Собрать headless `qemu-system-aarch64` для ARM64 Android в GitHub Actions и подготовить runtime ZIP с manifest и SHA-256.
-- [x] Связать reusable workflow с APK CI; Android APK содержит runtime asset. При первом открытии экрана движка APK безопасно распаковывает его в приватный каталог, проверяет SHA-256 и ARM64 ELF, выставляет права и вызывает `--version` с таймаутом.
+- [x] Связать reusable workflow с APK CI; APK включает runtime asset и QEMU executable как ABI-matched JNI payload, извлекаемый в Android `nativeLibraryDir` (путь запуска обновлён после подтверждённого `EACCES` из `files/`). Зависимости распаковываются в приватный каталог, SHA-256 и ARM64 ELF проверяются до ограниченного `--version`.
 - [ ] Проверить `-machine help`, наличие TCG и чистое завершение на Android instrumentation device/emulator; проверить совместимость runtime bundle и размеры release APK.
-- **Приёмка этапа остаётся незакрытой:** нужен подтверждённый запуск QEMU в sandbox реального ARM64 Android, возврат capability/logs и отчёт о тестовом устройстве. `--version` ещё не проверено на телефоне; CI пока доказывает только сборку/упаковку.
+- **Приёмка этапа остаётся незакрытой:** пользователь сообщил `error=13, Permission denied` при попытке execve из `/data/user/0/.../files`. Исправление переносит запускаемый ELF в извлекаемую `nativeLibraryDir`; нужен новый APK и повторная проверка `--version` на Poco X8 Pro. Пока подтверждены только runtime build/package и APK CI, не исполнение после этой правки.
 
 ### 2. Первый настоящий Android boot — не начат
 

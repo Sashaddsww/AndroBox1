@@ -23,6 +23,8 @@ if [[ -f "$ROOT/android/app/src/main/AndroidManifest.xml" ]]; then
 fi
 if [[ -f "$ROOT/android/app/build.gradle.kts" ]]; then
   sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/' "$ROOT/android/app/build.gradle.kts"
+  sed -i '/^android {/a\    packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libqemu-system-aarch64.so" } }' "$ROOT/android/app/build.gradle.kts"
 elif [[ -f "$ROOT/android/app/build.gradle" ]]; then
   sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 26/' "$ROOT/android/app/build.gradle"
+  sed -i '/^android {/a\    packagingOptions { jniLibs { useLegacyPackaging true; keepDebugSymbols += "**/libqemu-system-aarch64.so" } }' "$ROOT/android/app/build.gradle"
 fi
