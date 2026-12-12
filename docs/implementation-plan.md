@@ -26,7 +26,7 @@
 - [x] Связать reusable workflow с APK CI; APK включает runtime asset и QEMU executable как ABI-matched JNI payload, извлекаемый в Android `nativeLibraryDir` (путь запуска обновлён после подтверждённого `EACCES` из `files/`). Зависимости распаковываются в приватный каталог, SHA-256 и ARM64 ELF проверяются до ограниченного `--version`.
 - [x] Пользователь подтвердил на Poco X8 Pro реальный запуск QEMU 11.1.4 (`--version`); ошибка `error=13` при запуске из `files/` устранена переносом ELF в извлекаемую `nativeLibraryDir`. CI проверил присутствие файла в APK и сохранение SHA-256 в [run 49009826592](https://github.com/Sashaddsww/AndroBox/actions/runs/49009826592).
 - [x] Runtime-проба на устройстве успешно выполнила `-machine help` и `-accel help`; пользователь подтвердил `virt доступна; TCG доступен`. APK build и сохранение бинаря без изменения прошли в [run 49014014862](https://github.com/Sashaddsww/AndroBox/actions/runs/49014014862).
-- [ ] Проверить на Poco X8 Pro короткий запуск пустой `virt`/TCG машины и штатный выход через QEMU monitor; этот smoke-тест добавлен в APK, но ещё не испытан на устройстве.
+- [ ] Проверить на Poco X8 Pro инициализацию пустой `virt`/TCG машины (с `-S`, без исполнения guest CPU) и штатный выход через QEMU monitor; этот smoke-тест добавлен в APK, но ещё не испытан на устройстве.
 - [ ] Протестировать долгоживущий QEMU процесс с реальным bootable Android guest; определить журнал загрузки, VNC и stop lifecycle.
 - **Приёмка этапа частично закрыта:** на Poco X8 Pro проверено исполнение ARM64 QEMU 11.1.4, `virt` machine и TCG. Гостевая ОС ещё не стартовала.
 

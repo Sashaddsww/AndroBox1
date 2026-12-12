@@ -183,12 +183,12 @@ public class MainActivity extends FlutterActivity {
 
             boolean hasVirtMachine = machineHelp.matches("(?s).*(?m)^\\s*virt(?:-[^\\s]+)?(?:\\s|$).*");
             boolean hasTcg = acceleratorHelp.toLowerCase(Locale.ROOT).contains("tcg");
-            boolean virtTcgStarted = false;
+            boolean virtTcgInitialized = false;
             String machineSmokeError = "";
             if (hasVirtMachine && hasTcg) {
                 try {
                     runQemuVirtSmoke(qemu, libraryDirectory);
-                    virtTcgStarted = true;
+                    virtTcgInitialized = true;
                 } catch (Exception error) {
                     machineSmokeError = shortMessage(error.getMessage());
                 }
@@ -197,15 +197,15 @@ public class MainActivity extends FlutterActivity {
             status.put("version", output.split("\\n", 2)[0]);
             status.put("virtMachine", hasVirtMachine);
             status.put("tcg", hasTcg);
-            status.put("virtTcgStarted", virtTcgStarted);
+            status.put("virtTcgInitialized", virtTcgInitialized);
             String machineStatus = machineError.isEmpty()
                     ? (hasVirtMachine ? "virt доступна" : "машина virt не найдена")
                     : "список машин: " + machineError;
             String acceleratorStatus = acceleratorError.isEmpty()
                     ? (hasTcg ? "TCG доступен" : "TCG не найден")
                     : "список ускорителей: " + acceleratorError;
-            String machineSmokeStatus = virtTcgStarted
-                    ? "машина virt/TCG стартовала и штатно завершилась"
+            String machineSmokeStatus = virtTcgInitialized
+                    ? "пустая машина virt/TCG инициализирована; QEMU штатно завершился"
                     : (!machineSmokeError.isEmpty() ? "пробный старт VM: " + machineSmokeError
                             : "пробный старт VM пропущен");
             status.put("message", "QEMU запускается; " + machineStatus + "; " + acceleratorStatus
