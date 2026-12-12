@@ -83,6 +83,8 @@ grep -Fq '/system/bin/linker64' <<< "$PROGRAM_HEADERS" || {
   exit 1
 }
 
+NEEDED_LIBRARIES="$(readelf -d "$BINARY" | sed -n 's/.*Shared library: \[\([^]]*\)\].*/\1/p' | paste -sd ',' -)"
+RUNTIME_PATH="$(readelf -d "$BINARY" | sed -n 's/.*Library \(rpath\|runpath\): \[\([^]]*\)\].*/\2/p' | paste -sd ',' -)"
 {
   echo "termuxPackagesRevision=$ACTUAL_REV"
   echo "qemuVersion=11.1.4"
@@ -93,9 +95,21 @@ grep -Fq '/system/bin/linker64' <<< "$PROGRAM_HEADERS" || {
   echo "binary=$BINARY"
   echo "binarySha256=$(sha256sum "$BINARY" | cut -d ' ' -f 1)"
   echo "packageSha256=$(sha256sum "$PACKAGE_COPY" | cut -d ' ' -f 1)"
+  echo "neededLibraries=$NEEDED_LIBRARIES"
+  echo "rpathOrRunpath=$RUNTIME_PATH"
   echo "executionTest=NOT RUN: this workflow only validates Android ELF metadata on a Linux host"
 } > "$OUT_DIR/manifest.txt"
 
 cat "$OUT_DIR/manifest.txt"
 readelf -h "$BINARY" | grep -E 'Class:|Machine:'
 readelf -l "$BINARY" | grep -F 'Requesting program interpreter'
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  {
+    echo '## Android ARM64 QEMU prototype'
+    echo 'The package was built and its Bionic ELF metadata was checked; the executable was not run on Android.'
+    echo
+    echo '```text'
+    cat "$OUT_DIR/manifest.txt"
+    echo '```'
+  } >> "$GITHUB_STEP_SUMMARY"
+fi
