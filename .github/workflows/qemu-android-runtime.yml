@@ -27,8 +27,16 @@ jobs:
           ref: 6204623c62367a5a8056e9b2584c2836f940d94e
           path: build/termux-packages
 
+      - name: Prepare pinned package-builder image
+        run: bash tool/build_qemu_android_prototype.sh build/termux-packages build/qemu-android-prototype prepare
+
+      - name: Free runner disk space before the large native build
+        env:
+          CI: 'true'
+        run: bash build/termux-packages/scripts/free-space.sh
+
       - name: Build QEMU and inspect Android ELF package
-        run: bash tool/build_qemu_android_prototype.sh build/termux-packages build/qemu-android-prototype
+        run: bash tool/build_qemu_android_prototype.sh build/termux-packages build/qemu-android-prototype package
 
       - name: Upload prototype package and inspection manifest
         uses: actions/upload-artifact@v4

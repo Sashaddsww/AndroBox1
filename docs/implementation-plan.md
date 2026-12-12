@@ -67,4 +67,5 @@
 - Этап 0: профили и импорт сделаны частично; гостевого runtime ещё нет.
 - Архитектурное направление этапа 1 выбрано: QEMU TCG, ARM64, headless, без обязательного AVF.
 - Добавлен reproducible-build prototype: `.github/workflows/qemu-android-runtime.yml` собирает QEMU через закреплённый Termux recipe revision и проверяет ARM64 ELF/Bionic linker; запуск бинарника на Android ещё не выполнен.
-- Следующий подшаг: дождаться build workflow, исправить сборку/упаковку по его фактическому результату, затем проверить реальное выполнение на Android ABI. APK build сам по себе этот критерий не закрывает.
+- Первый CI запуск дошёл до native build, но runner исчерпал диск (`No space left on device`), без диагностируемой ошибки исходников QEMU. В workflow добавлена очистка runner после сборки builder image; повторная сборка нужна для проверки исправления.
+- Следующий подшаг: получить фактический QEMU `.deb`, проверить ELF/dependencies и затем реальное выполнение на Android ABI. APK build сам по себе этот критерий не закрывает.

@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TERMUX_DIR="${1:-$ROOT/build/termux-packages}"
 OUT_DIR="${2:-$ROOT/build/qemu-android-prototype}"
+MODE="${3:-all}"
 PIN_FILE="$ROOT/ci/termux-packages-revision.txt"
 EXPECTED_REV="$(grep -v '^#' "$PIN_FILE" | tr -d '[:space:]')"
 
@@ -28,8 +29,18 @@ grep -Fq 'TERMUX_PKG_SHA256=2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb0
 }
 
 BUILDER_IMAGE="androbox-termux-package-builder:${EXPECTED_REV:0:12}"
-echo "Building the pinned Termux package-builder image: $BUILDER_IMAGE"
-docker build --tag "$BUILDER_IMAGE" "$TERMUX_DIR/scripts"
+if [[ "$MODE" == "prepare" || "$MODE" == "all" ]]; then
+  echo "Building the pinned Termux package-builder image: $BUILDER_IMAGE"
+  docker build --tag "$BUILDER_IMAGE" "$TERMUX_DIR/scripts"
+fi
+if [[ "$MODE" == "prepare" ]]; then
+  exit 0
+fi
+if [[ "$MODE" != "package" && "$MODE" != "all" ]]; then
+  echo "Unknown mode '$MODE'; use prepare, package, or all." >&2
+  exit 2
+fi
+docker image inspect "$BUILDER_IMAGE" >/dev/null
 
 # This builds the Android/Bionic package through Termux's pinned package recipe.
 # -I obtains dependencies from the Termux repository; -C enables low-disk cleanup.
