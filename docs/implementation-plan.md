@@ -25,7 +25,8 @@
 - [x] Собрать headless `qemu-system-aarch64` для ARM64 Android в GitHub Actions и подготовить runtime ZIP с manifest и SHA-256.
 - [x] Связать reusable workflow с APK CI; APK включает runtime asset и QEMU executable как ABI-matched JNI payload, извлекаемый в Android `nativeLibraryDir` (путь запуска обновлён после подтверждённого `EACCES` из `files/`). Зависимости распаковываются в приватный каталог, SHA-256 и ARM64 ELF проверяются до ограниченного `--version`.
 - [x] Пользователь подтвердил на Poco X8 Pro реальный запуск QEMU 11.1.4 (`--version`); ошибка `error=13` при запуске из `files/` устранена переносом ELF в извлекаемую `nativeLibraryDir`. CI проверил присутствие файла в APK и сохранение SHA-256 в [run 49009826592](https://github.com/Sashaddsww/AndroBox/actions/runs/49009826592).
-- [ ] Проверить на устройстве `-machine help`, наличие TCG и чистое завершение; новый APK автоматически выполнит первые две capability-проверки. Полный guest boot не доказан.
+- [x] APK автоматически проверяет `-machine help` и `-accel help`; обновлённый release APK и Flutter tests прошли в [run 49014014862](https://github.com/Sashaddsww/AndroBox/actions/runs/49014014862).
+- [ ] Получить результат capability-проверки с Poco X8 Pro и проверить чистое завершение процесса. Полный guest boot не доказан.
 - **Приёмка этапа частично закрыта:** сам ARM64 QEMU теперь запускается в APK на Poco X8 Pro; подтверждена лишь версия движка. TCG/`virt` machine и bootable guest ещё требуют проверки.
 
 ### 2. Первый настоящий Android boot — не начат
