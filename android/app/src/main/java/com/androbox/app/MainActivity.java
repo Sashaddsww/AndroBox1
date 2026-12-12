@@ -183,18 +183,33 @@ public class MainActivity extends FlutterActivity {
 
             boolean hasVirtMachine = machineHelp.matches("(?s).*(?m)^\\s*virt(?:-[^\\s]+)?(?:\\s|$).*");
             boolean hasTcg = acceleratorHelp.toLowerCase(Locale.ROOT).contains("tcg");
+            boolean virtTcgStarted = false;
+            String machineSmokeError = "";
+            if (hasVirtMachine && hasTcg) {
+                try {
+                    runQemuVirtSmoke(qemu, libraryDirectory);
+                    virtTcgStarted = true;
+                } catch (Exception error) {
+                    machineSmokeError = shortMessage(error.getMessage());
+                }
+            }
             status.put("available", true);
             status.put("version", output.split("\\n", 2)[0]);
             status.put("virtMachine", hasVirtMachine);
             status.put("tcg", hasTcg);
+            status.put("virtTcgStarted", virtTcgStarted);
             String machineStatus = machineError.isEmpty()
                     ? (hasVirtMachine ? "virt доступна" : "машина virt не найдена")
                     : "список машин: " + machineError;
             String acceleratorStatus = acceleratorError.isEmpty()
                     ? (hasTcg ? "TCG доступен" : "TCG не найден")
                     : "список ускорителей: " + acceleratorError;
+            String machineSmokeStatus = virtTcgStarted
+                    ? "машина virt/TCG стартовала и штатно завершилась"
+                    : (!machineSmokeError.isEmpty() ? "пробный старт VM: " + machineSmokeError
+                            : "пробный старт VM пропущен");
             status.put("message", "QEMU запускается; " + machineStatus + "; " + acceleratorStatus
-                    + ". Гостевая ОС ещё не загружена.");
+                    + "; " + machineSmokeStatus + ". Гостевая ОС ещё не загружена.");
             return status;
         } catch (Exception error) {
             return runtimeUnavailable(error.getMessage() == null
@@ -225,6 +240,62 @@ public class MainActivity extends FlutterActivity {
                 throw new IllegalStateException("exit code " + process.exitValue() + ": " + shortMessage(output));
             }
             return output;
+        } finally {
+            outputFile.delete();
+        }
+    }
+
+    private void runQemuVirtSmoke(File qemu, File libraryDirectory) throws Exception {
+        File outputFile = new File(getCacheDir(), "qemu-virt-smoke-" + UUID.randomUUID() + ".txt");
+        List<String> command = new ArrayList<>();
+        command.add(qemu.getAbsolutePath());
+        command.add("-machine");
+        command.add("virt,gic-version=3");
+        command.add("-accel");
+        command.add("tcg");
+        command.add("-cpu");
+        command.add("cortex-a57");
+        command.add("-bios");
+        command.add("none");
+        command.add("-m");
+        command.add("128M");
+        command.add("-smp");
+        command.add("1");
+        command.add("-no-user-config");
+        command.add("-nodefaults");
+        command.add("-display");
+        command.add("none");
+        command.add("-serial");
+        command.add("null");
+        command.add("-monitor");
+        command.add("stdio");
+        command.add("-S");
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.directory(getFilesDir());
+        builder.redirectErrorStream(true);
+        builder.redirectOutput(outputFile);
+        builder.environment().put("LD_LIBRARY_PATH", libraryDirectory.getAbsolutePath());
+        builder.environment().put("HOME", getFilesDir().getAbsolutePath());
+        try {
+            Process process = builder.start();
+            if (process.waitFor(2, TimeUnit.SECONDS)) {
+                String output = new String(Files.readAllBytes(outputFile.toPath()), StandardCharsets.UTF_8).trim();
+                throw new IllegalStateException("QEMU exited before the virt/TCG smoke test: "
+                        + shortMessage(output));
+            }
+            try (OutputStream input = process.getOutputStream()) {
+                input.write("quit\n".getBytes(StandardCharsets.UTF_8));
+                input.flush();
+            }
+            if (!process.waitFor(5, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new IllegalStateException("QEMU virt/TCG smoke test did not stop after monitor quit.");
+            }
+            if (process.exitValue() != 0) {
+                String output = new String(Files.readAllBytes(outputFile.toPath()), StandardCharsets.UTF_8).trim();
+                throw new IllegalStateException("QEMU virt/TCG smoke test exited " + process.exitValue()
+                        + ": " + shortMessage(output));
+            }
         } finally {
             outputFile.delete();
         }

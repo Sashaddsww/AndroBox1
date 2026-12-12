@@ -26,13 +26,15 @@
 - [x] Связать reusable workflow с APK CI; APK включает runtime asset и QEMU executable как ABI-matched JNI payload, извлекаемый в Android `nativeLibraryDir` (путь запуска обновлён после подтверждённого `EACCES` из `files/`). Зависимости распаковываются в приватный каталог, SHA-256 и ARM64 ELF проверяются до ограниченного `--version`.
 - [x] Пользователь подтвердил на Poco X8 Pro реальный запуск QEMU 11.1.4 (`--version`); ошибка `error=13` при запуске из `files/` устранена переносом ELF в извлекаемую `nativeLibraryDir`. CI проверил присутствие файла в APK и сохранение SHA-256 в [run 49009826592](https://github.com/Sashaddsww/AndroBox/actions/runs/49009826592).
 - [x] Runtime-проба на устройстве успешно выполнила `-machine help` и `-accel help`; пользователь подтвердил `virt доступна; TCG доступен`. APK build и сохранение бинаря без изменения прошли в [run 49014014862](https://github.com/Sashaddsww/AndroBox/actions/runs/49014014862).
+- [ ] Проверить на Poco X8 Pro короткий запуск пустой `virt`/TCG машины и штатный выход через QEMU monitor; этот smoke-тест добавлен в APK, но ещё не испытан на устройстве.
 - [ ] Протестировать долгоживущий QEMU процесс с реальным bootable Android guest; определить журнал загрузки, VNC и stop lifecycle.
 - **Приёмка этапа частично закрыта:** на Poco X8 Pro проверено исполнение ARM64 QEMU 11.1.4, `virt` machine и TCG. Гостевая ОС ещё не стартовала.
 
 ### 2. Первый настоящий Android boot — не начат
 
-**Кандидат для исследования:** AOSP Cuttlefish ARM64 guest. Upstream Cuttlefish QEMU manager настраивает ARM64 машину `virt`/GICv3 и подключает guest bootloader и виртуальные диски ([upstream source](https://github.com/google/android-cuttlefish/blob/main/base/cvd/cuttlefish/host/libs/vm_manager/qemu_manager.cpp)). Это не готовый образ для произвольной VM: нужен полный комплект kernel/bootloader/initramfs/разделов и проверка конкретных параметров на TCG в Android app sandbox. Совместимость пока не доказана.
+**Кандидат для исследования:** официальный AOSP Cuttlefish ARM64 target `aosp_cf_arm64_only_phone-userdebug`. Upstream QEMU manager настраивает ARM64 машину `virt`/GICv3 и подключает guest bootloader и виртуальные диски ([upstream source](https://github.com/google/android-cuttlefish/blob/main/base/cvd/cuttlefish/host/libs/vm_manager/qemu_manager.cpp)); upstream fetch script перечисляет image ZIP и отдельный `cvd-host_package.tar.gz` ([fetch script](https://github.com/google/android-cuttlefish/blob/main/gigabyte-ampere-cuttlefish-installer/utils/download-ci-cf.sh)). Это не готовый образ для произвольной VM: нужен полный комплект kernel/bootloader/initramfs/разделов и проверка конкретных параметров на TCG в Android app sandbox. Совместимость пока не доказана.
 
+- [ ] Получить официальный Cuttlefish ARM64 image + соответствующий host package; проверить архивный layout, release/build provenance и лицензии без перепубликации закрытых компонентов.
 - [ ] Выбрать и зафиксировать лицензированный generic Android ARM64 guest; проверить источник и целостность kernel/boot/rootfs.
 - [ ] Зафиксировать виртуальную плату, firmware, CPU, RAM, disk bus и параметры загрузки; включить только комбинацию, прошедшую boot-test.
 - [ ] Реализовать проверку фактического содержимого образа и понятный отказ для OTA/неподдерживаемых ZIP/архивов.
