@@ -1,0 +1,15 @@
+version = 2
+
+[module]
+type = "dart-package"
+name = "andro_box"
+languageLevel = "JAVA_8"
+output = "build/classes"
+
+[sourceSets.main]
+scope = "IMPLEMENTATION"
+dart-source = ["bin", "lib"]
+
+[sourceSets.test]
+scope = "TEST_IMPLEMENTATION"
+dart-source = ["test"]
