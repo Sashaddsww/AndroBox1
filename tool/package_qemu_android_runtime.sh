@@ -36,10 +36,10 @@ mkdir -p "$RUNTIME/bin" "$RUNTIME/lib" "$RUNTIME/share/qemu" "$PREFIX_LIBS"
 echo "Staging QEMU executable from $BINARY"
 cp "$BINARY" "$RUNTIME/bin/qemu-system-aarch64"
 echo "Copying Android/Bionic dependency library tree from $CONTAINER_NAME:$PREFIX/lib"
-docker cp "$CONTAINER_NAME:$PREFIX/lib/." "$PREFIX_LIBS/"
+docker exec "$CONTAINER_NAME" tar -C "$PREFIX" -chf - lib | tar -xf - -C "$PREFIX_LIBS"
 if docker exec "$CONTAINER_NAME" test -d "$PREFIX/share/qemu/keymaps"; then
   echo 'Copying QEMU keymaps'
-  docker cp "$CONTAINER_NAME:$PREFIX/share/qemu/keymaps" "$RUNTIME/share/qemu/"
+  docker exec "$CONTAINER_NAME" tar -C "$PREFIX/share/qemu" -chf - keymaps | tar -xf - -C "$RUNTIME/share/qemu"
 else
   echo "No keymap tree in $PREFIX/share/qemu/keymaps; checking extracted QEMU package contents."
   find "$PACKAGE_ROOT" -path '*/share/qemu/keymaps' -type d -print
