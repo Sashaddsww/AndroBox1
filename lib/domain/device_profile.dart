@@ -4,6 +4,31 @@ enum DeviceState { configured, unavailable }
 
 enum RamAllocation { automatic, manual }
 
+/// Android releases available as profile targets. A profile choice does not
+/// imply that a compatible bootable guest image or runtime is installed.
+class AndroidRelease {
+  const AndroidRelease({required this.version, required this.apiLevel});
+
+  final String version;
+  final int apiLevel;
+
+  static const profiles = <AndroidRelease>[
+    AndroidRelease(version: '16', apiLevel: 36),
+    AndroidRelease(version: '15', apiLevel: 35),
+    AndroidRelease(version: '14', apiLevel: 34),
+    AndroidRelease(version: '13', apiLevel: 33),
+    AndroidRelease(version: '12L', apiLevel: 32),
+    AndroidRelease(version: '12', apiLevel: 31),
+    AndroidRelease(version: '11', apiLevel: 30),
+    AndroidRelease(version: '10', apiLevel: 29),
+    AndroidRelease(version: '9', apiLevel: 28),
+    AndroidRelease(version: '8.1', apiLevel: 27),
+    AndroidRelease(version: '8.0', apiLevel: 26),
+    AndroidRelease(version: '7.1', apiLevel: 25),
+    AndroidRelease(version: '7.0', apiLevel: 24),
+  ];
+}
+
 /// Conservative guest-memory suggestion based on the current host snapshot.
 /// This is a sizing policy only; the VM backend must re-evaluate it before boot.
 abstract final class MemoryAdvisor {

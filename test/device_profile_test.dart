@@ -2,6 +2,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:andro_box/domain/device_profile.dart';
 
 void main() {
+  group('AndroidRelease', () {
+    test('offers current and legacy Android versions with their API levels', () {
+      final apiByVersion = {
+        for (final release in AndroidRelease.profiles) release.version: release.apiLevel,
+      };
+      expect(apiByVersion['12'], 31);
+      expect(apiByVersion['12L'], 32);
+      expect(apiByVersion['11'], 30);
+      expect(apiByVersion['10'], 29);
+      expect(apiByVersion['9'], 28);
+      expect(apiByVersion['8.1'], 27);
+      expect(apiByVersion['7.0'], 24);
+    });
+  });
+
   group('DeviceProfile', () {
     test('round-trips a profile and its selected LineageOS image', () {
       final createdAt = DateTime.utc(2026, 12, 12, 10);

@@ -27,7 +27,7 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
   late bool _hostLoaded = widget.hostLoaded;
   int _storage = 32;
   int _modelIndex = 0;
-  int _versionIndex = 1;
+  AndroidRelease _version = AndroidRelease.profiles[1];
   int _resolutionIndex = 1;
   SystemFamily _family = SystemFamily.android;
   String _architecture = 'ARM64';
@@ -35,9 +35,6 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
   bool _saving = false;
 
   static const _models = ['Pixel 9', 'Pixel 8', 'Pixel Tablet', 'Своя конфигурация'];
-  static const _versions = [
-    ('16', 36), ('15', 35), ('14', 34), ('13', 33),
-  ];
   static const _resolutions = ['720 × 1600', '1080 × 2400', '1440 × 3120', '1600 × 2560'];
 
   @override
@@ -74,7 +71,6 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
     final freshHost = await widget.bridge.getHostCapabilities();
     if (!mounted) return;
     if (freshHost.totalMemoryMb > 0) { _host = freshHost; _hostLoaded = true; }
-    final version = _versions[_versionIndex];
     final estimatedRam = _ramAllocation == RamAllocation.automatic
         ? MemoryAdvisor.recommendedRamGb(_host)
         : _ram;
@@ -82,8 +78,8 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       name: _name.text.trim(),
       family: _family,
-      androidVersion: version.$1,
-      apiLevel: version.$2,
+      androidVersion: _version.version,
+      apiLevel: _version.apiLevel,
       model: _models[_modelIndex],
       ramGb: estimatedRam ?? 0,
       ramAllocation: _ramAllocation,
@@ -145,10 +141,20 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
         const _FieldLabel('Семейство системы'),
         _FamilyChoice(value: _family, onChanged: (value) => setState(() => _family = value)),
         const SizedBox(height: 15), const _FieldLabel('Версия Android (профиль)'),
-        Wrap(spacing: 8, children: List.generate(_versions.length, (index) => ChoiceChip(
-          label: Text('Android ${_versions[index].$1}'), selected: _versionIndex == index,
-          onSelected: (_) => setState(() => _versionIndex = index),
-        ))),
+        DropdownButtonFormField<AndroidRelease>(
+          value: _version,
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.android_rounded)),
+          items: AndroidRelease.profiles.map((release) => DropdownMenuItem(
+            value: release,
+            child: Text('Android ${release.version} · API ${release.apiLevel}'),
+          )).toList(),
+          onChanged: (release) {
+            if (release != null) setState(() => _version = release);
+          },
+        ),
+        const SizedBox(height: 7),
+        const Text('Версия задаёт только параметры профиля; совместимость выбранного образа не проверяется.',
+          style: TextStyle(fontSize: 11, color: AppColors.faint)),
         const SizedBox(height: 13), const _FieldLabel('Системный образ'),
         if (widget.repository.images.isEmpty && _selectedImage == null)
           _ImageSelectRow(label: 'Добавить файл Android / LineageOS', onTap: _importImage)
@@ -203,7 +209,6 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
   }
 
   Widget _review() {
-    final version = _versions[_versionIndex];
     return ListView(key: const ValueKey('review'), physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       padding: const EdgeInsets.fromLTRB(21, 2, 21, 24), children: [
         const Eyebrow('ШАГ 2 ИЗ 2'), const SizedBox(height: 8),
@@ -216,7 +221,7 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Icon(Icons.phone_android_rounded, color: AppColors.accent, size: 23), const SizedBox(height: 15),
             Text(_name.text.trim(), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 5), Text('${_familyTitle(_family)} · Android ${version.$1} · API ${version.$2}',
+            const SizedBox(height: 5), Text('${_familyTitle(_family)} · Android ${_version.version} · API ${_version.apiLevel}',
               style: const TextStyle(color: AppColors.muted, fontSize: 12)),
           ])),
         const SizedBox(height: 17),
