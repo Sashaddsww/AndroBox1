@@ -2,11 +2,7 @@ name: Build Android ARM64 QEMU prototype
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/qemu-android-runtime.yml'
-      - 'ci/termux-packages-revision.txt'
-      - 'tool/build_qemu_android_prototype.sh'
+  workflow_call:
 
 permissions:
   contents: read

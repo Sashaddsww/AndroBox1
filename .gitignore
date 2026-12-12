@@ -8,4 +8,5 @@ local.properties
 *.aab
 *.jks
 *.keystore
+/assets/qemu-android-arm64-runtime.zip
 .DS_Store

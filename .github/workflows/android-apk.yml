@@ -7,21 +7,44 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  qemu-runtime:
+    name: Build Android ARM64 QEMU runtime
+    uses: ./.github/workflows/qemu-android-runtime.yml
+    permissions:
+      contents: read
+
   build:
-    name: Test and build release APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    name: Test and build release APK with QEMU runtime
+    needs: qemu-runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Download QEMU runtime bundle from this workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-android-arm64-prototype
+          path: build/qemu-artifact
+
+      - name: Add generated QEMU runtime as an app asset
+        run: |
+          test -s build/qemu-artifact/qemu-android-arm64-runtime.zip
+          mkdir -p assets
+          cp build/qemu-artifact/qemu-android-arm64-runtime.zip assets/qemu-android-arm64-runtime.zip
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2

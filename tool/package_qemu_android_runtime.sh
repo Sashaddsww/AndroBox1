@@ -83,10 +83,30 @@ fi
 cat > "$RUNTIME/README.txt" <<'EOF'
 AndroBox QEMU runtime prototype, Android ARM64 / Bionic.
 
-This component contains QEMU under GPL-2.0. It is only an engine bundle: it
-contains no Android guest kernel or system image, has not been boot-tested, and
-is not yet integrated into the AndroBox APK. A future launcher must set
-LD_LIBRARY_PATH to this bundle's lib/ and QEMU -L to share/qemu/.
+This component contains QEMU 11.1.4 under GPL-2.0. It is only an engine bundle:
+it contains no Android guest kernel or system image and is not itself a running
+virtual machine. The release APK sets LD_LIBRARY_PATH to this bundle's lib/;
+QEMU data files are under share/qemu/.
+
+Source and build recipe are identified in SOURCE.txt. COPYING.QEMU contains the
+license text shipped with the exact QEMU source version.
+EOF
+
+COPYING_SOURCE="$(docker exec "$CONTAINER_NAME" sh -c \
+  'find /home/builder -type f -path "*/qemu-11.1.4/COPYING" -print -quit' 2>/dev/null)"
+if [[ -z "$COPYING_SOURCE" ]]; then
+  echo "Could not locate QEMU 11.1.4 COPYING in the pinned builder source cache." >&2
+  exit 1
+fi
+docker exec "$CONTAINER_NAME" cat "$COPYING_SOURCE" > "$RUNTIME/COPYING.QEMU"
+cat > "$RUNTIME/SOURCE.txt" <<'EOF'
+Component: QEMU 11.1.4, GPL-2.0
+QEMU source archive: https://download.qemu.org/qemu-11.1.4.tar.xz
+Android packaging recipe and compatibility patches:
+https://github.com/termux/termux-packages/tree/6204623c62367a5a8056e9b2584c2836f940d94e/packages/qemu-system-x86-64-headless
+The package is built by the pinned Termux recipe; consult that revision for its
+complete build flags and patch set. The AndroBox runtime bundle includes the
+QEMU COPYING license text and identifies the corresponding source and recipe.
 EOF
 
 {

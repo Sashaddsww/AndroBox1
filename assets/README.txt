@@ -1,0 +1,1 @@
+The release workflow places the generated, pinned Android/Bionic QEMU ARM64 runtime ZIP in this directory before building the APK. The binary runtime is generated in CI and intentionally is not checked into Git. Local builds without that generated asset report the engine as unavailable.

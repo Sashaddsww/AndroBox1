@@ -340,11 +340,14 @@ class RuntimeScreen extends StatefulWidget {
 class _RuntimeScreenState extends State<RuntimeScreen> {
   late HostCapabilities _host = widget.host;
   late bool _hostLoaded = widget.hostLoaded;
+  late Future<Map<String, Object?>> _qemuProbe;
 
   @override
   void initState() {
     super.initState();
-    NativeBridge().getHostCapabilities().then((capabilities) {
+    final bridge = NativeBridge();
+    _qemuProbe = bridge.probeQemuRuntime();
+    bridge.getHostCapabilities().then((capabilities) {
       if (!mounted) return;
       setState(() { _host = capabilities; _hostLoaded = true; });
     });
@@ -377,9 +380,19 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
           ])),
         const SizedBox(height: 21),
         const Eyebrow('СРЕДА ВЫПОЛНЕНИЯ'), const SizedBox(height: 8),
-        const Text('Эмуляционный движок не подключён', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -.5)),
+        const Text('Гостевая система не запущена', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -.5)),
         const SizedBox(height: 8),
-        const SupportingText('AndroBox не будет показывать вымышленный экран системы. Профиль настроен, но виртуальная машина не создана и Android не загружен.'),
+        const SupportingText('Экран станет активным только после подтверждённой загрузки Android. Проверка движка отдельно не означает, что гостевая система уже работает.'),
+        const SizedBox(height: 13),
+        FutureBuilder<Map<String, Object?>>(
+          future: _qemuProbe,
+          builder: (context, snapshot) => _RuntimeProbeCard(
+            loading: snapshot.connectionState != ConnectionState.done,
+            available: snapshot.data?['available'] == true,
+            version: snapshot.data?['version'] as String? ?? '',
+            message: snapshot.data?['message'] as String? ?? '',
+          ),
+        ),
         const SizedBox(height: 19),
         Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: AppColors.surface,
           borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
@@ -387,8 +400,8 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
             const Text('Почему запуск недоступен', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Text(_hostLoaded && _host.virtualizationFramework
-              ? 'В прошивке обнаружен признак AVF (${_host.device}), но это не даёт приложению API для загрузки произвольной гостевой ОС. Подходящий runtime для AndroBox ещё не интегрирован.'
-              : 'Установка файла образа сама по себе не создаёт рабочую VM. Нужны совместимые гипервизор, формат образа, гостевой загрузчик и поддержка со стороны прошивки.',
+              ? 'В прошивке обнаружен признак AVF (${_host.device}), но это не даёт приложению API для загрузки произвольной гостевой ОС. AndroBox проверяет собственный QEMU runtime отдельно.'
+              : 'Наличие QEMU ещё не означает, что выбранный файл загрузочный. Нужны совместимые образы ядра и диска, настройки виртуальной платы и подтверждённая загрузка гостя.',
               style: const TextStyle(color: AppColors.muted, fontSize: 12, height: 1.5)),
           ])),
         const SizedBox(height: 13),
@@ -402,9 +415,61 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
           InfoLine(label: 'Файл образа', value: widget.profile.image?.name ?? 'Не выбран'),
         ]),
         const SizedBox(height: 16),
-        const _InformationCallout(text: 'Кнопки навигации, установка APK, снимки и метрики появятся только после появления настоящего backend виртуализации.'),
+        const _InformationCallout(text: 'Сейчас APK автоматически устанавливает и проверяет QEMU (--version). Создание VM, запуск Android, ввод, установка APK и снимки ещё не подключены.'),
       ])),
   );
+}
+
+class _RuntimeProbeCard extends StatelessWidget {
+  const _RuntimeProbeCard({
+    required this.loading,
+    required this.available,
+    required this.version,
+    required this.message,
+  });
+
+  final bool loading;
+  final bool available;
+  final String version;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = loading ? AppColors.muted : available ? AppColors.green : AppColors.amber;
+    final title = loading
+        ? 'Проверяем QEMU runtime…'
+        : available
+            ? 'QEMU готов · гость не запущен'
+            : 'QEMU недоступен';
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (loading)
+          const SizedBox(width: 18, height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.accent))
+        else
+          Icon(available ? Icons.check_circle_outline_rounded : Icons.error_outline_rounded,
+              size: 19, color: color),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+          if (version.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(version, style: const TextStyle(color: AppColors.text, fontSize: 11)),
+          ],
+          if (message.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(message, style: const TextStyle(color: AppColors.muted, fontSize: 11, height: 1.4)),
+          ],
+        ])),
+      ]),
+    );
+  }
 }
 
 class _StepIndicator extends StatelessWidget {

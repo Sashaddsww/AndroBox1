@@ -17,14 +17,24 @@ import io.flutter.embedding.android.FlutterActivity;
 import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.plugin.common.MethodChannel;
 
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -35,6 +45,11 @@ public class MainActivity extends FlutterActivity {
     private static final String STATE_KEY = "device_profiles_v1";
     private static final int PICK_IMAGE_REQUEST = 4107;
     private static final long MIN_FREE_BYTES = 128L * 1024L * 1024L;
+    private static final long MAX_RUNTIME_BYTES = 192L * 1024L * 1024L;
+    private static final int MAX_RUNTIME_ENTRIES = 1200;
+    private static final String QEMU_RUNTIME_VERSION = "11.1.4";
+    private static final String QEMU_RUNTIME_ASSET =
+            "flutter_assets/assets/qemu-android-arm64-runtime.zip";
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private MethodChannel.Result pendingImageResult;
@@ -75,6 +90,13 @@ public class MainActivity extends FlutterActivity {
                         case "getHostCapabilities":
                             result.success(getHostCapabilities());
                             break;
+                        case "probeQemuRuntime":
+                            MethodChannel.Result runtimeCallback = result;
+                            ioExecutor.execute(() -> {
+                                Map<String, Object> probe = probeQemuRuntime();
+                                mainHandler.post(() -> runtimeCallback.success(probe));
+                            });
+                            break;
                         case "pickSystemImage":
                             openImagePicker(result);
                             break;
@@ -100,6 +122,213 @@ public class MainActivity extends FlutterActivity {
         values.put("virtualizationFramework",
                 getPackageManager().hasSystemFeature("android.software.virtualization_framework"));
         return values;
+    }
+
+    private Map<String, Object> probeQemuRuntime() {
+        Map<String, Object> status = new HashMap<>();
+        try {
+            boolean hasArm64 = false;
+            for (String abi : Build.SUPPORTED_ABIS) {
+                if ("arm64-v8a".equals(abi)) hasArm64 = true;
+            }
+            if (!hasArm64) {
+                return runtimeUnavailable("Эта сборка QEMU предназначена только для ARM64 (arm64-v8a).");
+            }
+
+            File runtimeDirectory = new File(getFilesDir(), "qemu-runtime-" + QEMU_RUNTIME_VERSION);
+            if (!runtimeDirectory.isDirectory()) installQemuRuntime(runtimeDirectory);
+            File qemu = new File(runtimeDirectory, "bin/qemu-system-aarch64");
+            File libraryDirectory = new File(runtimeDirectory, "lib");
+            if (!qemu.isFile() || !qemu.canExecute()) {
+                return runtimeUnavailable("QEMU не установлен или Android запретил запуск бинарного файла.");
+            }
+
+            if (!isAarch64Elf(qemu)) {
+                return runtimeUnavailable("Бинарный файл runtime не является ARM64 ELF.");
+            }
+
+            File outputFile = new File(getCacheDir(), "qemu-runtime-probe.txt");
+            ProcessBuilder builder = new ProcessBuilder(qemu.getAbsolutePath(), "--version");
+            builder.directory(getFilesDir());
+            builder.redirectErrorStream(true);
+            builder.redirectOutput(outputFile);
+            builder.environment().put("LD_LIBRARY_PATH", libraryDirectory.getAbsolutePath());
+            builder.environment().put("HOME", getFilesDir().getAbsolutePath());
+            Process process = builder.start();
+            if (!process.waitFor(10, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return runtimeUnavailable("Проверка QEMU превысила 10 секунд и была остановлена.");
+            }
+            String output = new String(Files.readAllBytes(outputFile.toPath()), StandardCharsets.UTF_8).trim();
+            // Never keep potentially large or stale process output in the cache.
+            outputFile.delete();
+            if (process.exitValue() != 0 || !output.contains("QEMU")) {
+                return runtimeUnavailable("QEMU не смог запуститься: " + shortMessage(output));
+            }
+            status.put("available", true);
+            status.put("version", output.split("\\n", 2)[0]);
+            status.put("message", "Движок запускается; гостевая ОС ещё не загружена.");
+            return status;
+        } catch (Exception error) {
+            return runtimeUnavailable(error.getMessage() == null
+                    ? "Не удалось проверить Android runtime QEMU." : error.getMessage());
+        }
+    }
+
+    private void installQemuRuntime(File destination) throws Exception {
+        StatFs storage = new StatFs(getFilesDir().getAbsolutePath());
+        if (storage.getAvailableBytes() < MIN_FREE_BYTES) {
+            throw new IllegalStateException("Для установки QEMU нужно освободить место (минимум 128 MB).");
+        }
+        File temporary = new File(getFilesDir(), destination.getName() + ".part");
+        deleteRecursively(temporary);
+        if (!temporary.mkdirs()) throw new IllegalStateException("Не удалось создать каталог runtime.");
+        long extractedBytes = 0;
+        int entryCount = 0;
+        String root = temporary.getCanonicalPath() + File.separator;
+        try (InputStream asset = getAssets().open(QEMU_RUNTIME_ASSET);
+             ZipInputStream zip = new ZipInputStream(new BufferedInputStream(asset))) {
+            ZipEntry entry;
+            byte[] buffer = new byte[64 * 1024];
+            while ((entry = zip.getNextEntry()) != null) {
+                if (++entryCount > MAX_RUNTIME_ENTRIES) {
+                    throw new IllegalStateException("В runtime bundle слишком много файлов.");
+                }
+                String name = entry.getName();
+                if (name.isEmpty() || name.startsWith("/") || name.contains(String.valueOf((char) 92))) {
+                    throw new IllegalStateException("В runtime bundle найден небезопасный путь.");
+                }
+                File output = new File(temporary, name);
+                String canonical = output.getCanonicalPath();
+                if (!canonical.startsWith(root)) {
+                    throw new IllegalStateException("Runtime bundle пытается выйти за каталог установки.");
+                }
+                if (entry.isDirectory()) {
+                    if (!output.isDirectory() && !output.mkdirs()) {
+                        throw new IllegalStateException("Не удалось создать каталог runtime bundle.");
+                    }
+                    zip.closeEntry();
+                    continue;
+                }
+                File parent = output.getParentFile();
+                if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
+                    throw new IllegalStateException("Не удалось создать каталог файла runtime.");
+                }
+                try (OutputStream stream = new BufferedOutputStream(new FileOutputStream(output))) {
+                    int read;
+                    while ((read = zip.read(buffer)) != -1) {
+                        extractedBytes += read;
+                        if (extractedBytes > MAX_RUNTIME_BYTES) {
+                            throw new IllegalStateException("Runtime bundle превышает безопасный лимит 192 MB.");
+                        }
+                        stream.write(buffer, 0, read);
+                    }
+                }
+                zip.closeEntry();
+            }
+        } catch (Exception error) {
+            deleteRecursively(temporary);
+            throw error;
+        }
+
+        File qemu = new File(temporary, "bin/qemu-system-aarch64");
+        File manifest = new File(temporary, "manifest.txt");
+        File libraries = new File(temporary, "lib");
+        if (!qemu.isFile() || !manifest.isFile() || !libraries.isDirectory()) {
+            deleteRecursively(temporary);
+            throw new IllegalStateException("Runtime bundle неполон: отсутствует QEMU, manifest или библиотеки.");
+        }
+        String expectedHash = readRuntimeBinaryHash(manifest);
+        if (expectedHash.isEmpty() || !expectedHash.equalsIgnoreCase(sha256(qemu))) {
+            deleteRecursively(temporary);
+            throw new IllegalStateException("Контрольная сумма QEMU не совпала; bundle отклонён.");
+        }
+        if (!isAarch64Elf(qemu)) {
+            deleteRecursively(temporary);
+            throw new IllegalStateException("Runtime bundle содержит не ARM64 ELF.");
+        }
+        if (!qemu.setReadable(true, true) || !qemu.setExecutable(true, true) || !qemu.setWritable(false, false)) {
+            deleteRecursively(temporary);
+            throw new IllegalStateException("Не удалось выставить безопасные права для QEMU.");
+        }
+        makeReadOnly(temporary);
+        if (destination.exists()) deleteRecursively(destination);
+        if (!temporary.renameTo(destination)) {
+            deleteRecursively(temporary);
+            throw new IllegalStateException("Не удалось завершить установку QEMU runtime.");
+        }
+    }
+
+    private void makeReadOnly(File directory) {
+        File[] children = directory.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            if (child.isDirectory()) {
+                makeReadOnly(child);
+            } else {
+                child.setReadable(true, true);
+                child.setWritable(false, false);
+                if ("qemu-system-aarch64".equals(child.getName())) child.setExecutable(true, true);
+            }
+        }
+    }
+
+    private boolean isAarch64Elf(File file) throws Exception {
+        byte[] header = new byte[20];
+        try (InputStream input = new BufferedInputStream(new java.io.FileInputStream(file))) {
+            int offset = 0;
+            while (offset < header.length) {
+                int read = input.read(header, offset, header.length - offset);
+                if (read < 0) return false;
+                offset += read;
+            }
+        }
+        return header[0] == 0x7f && header[1] == 'E' && header[2] == 'L' && header[3] == 'F'
+                && header[4] == 2 && header[5] == 1
+                && (header[18] & 0xff) == 183 && header[19] == 0;
+    }
+
+    private String readRuntimeBinaryHash(File manifest) throws Exception {
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                new java.io.FileInputStream(manifest), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (line.startsWith("qemuBinarySha256=")) return line.substring("qemuBinarySha256=".length()).trim();
+            }
+        }
+        return "";
+    }
+
+    private String sha256(File file) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new BufferedInputStream(new java.io.FileInputStream(file))) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+        }
+        StringBuilder value = new StringBuilder();
+        for (byte part : digest.digest()) value.append(String.format(Locale.ROOT, "%02x", part & 0xff));
+        return value.toString();
+    }
+
+    private void deleteRecursively(File file) {
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) for (File child : children) deleteRecursively(child);
+        }
+        if (file.exists()) file.delete();
+    }
+
+    private Map<String, Object> runtimeUnavailable(String message) {
+        Map<String, Object> status = new HashMap<>();
+        status.put("available", false);
+        status.put("message", message);
+        return status;
+    }
+
+    private String shortMessage(String message) {
+        String singleLine = message == null ? "" : message.replaceAll("[\\r\\n]+", " ").trim();
+        return singleLine.length() > 240 ? singleLine.substring(0, 240) + "…" : singleLine;
     }
 
     private void openImagePicker(MethodChannel.Result result) {

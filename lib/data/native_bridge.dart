@@ -94,6 +94,22 @@ class NativeBridge {
     }
   }
 
+  Future<Map<String, Object?>> probeQemuRuntime() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>(
+        'probeQemuRuntime',
+      );
+      return result ?? const {'available': false, 'message': 'Ответ runtime не получен.'};
+    } on MissingPluginException {
+      return const {'available': false, 'message': 'Нативный runtime доступен только в APK Android.'};
+    } on PlatformException catch (error) {
+      return {
+        'available': false,
+        'message': error.message ?? 'Не удалось проверить QEMU runtime.',
+      };
+    }
+  }
+
   Future<HostCapabilities> getHostCapabilities() async {
     try {
       final data = await _channel.invokeMapMethod<Object?, Object?>('getHostCapabilities');

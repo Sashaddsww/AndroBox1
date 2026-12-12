@@ -19,15 +19,15 @@
 - [x] Выбор версий Android 7.0–16 в метаданных профиля.
 - [ ] Разделить «версия профиля», «образ проверен» и «гость запущен» в модели состояния; запретить ложный статус запуска.
 
-### 1. Проверка runtime для Android ARM64 — следующий исполняемый этап
+### 1. Проверка runtime для Android ARM64 — начальная интеграция выполнена, smoke-test устройства ожидается
 
-- [ ] Зафиксировать версию QEMU, исходники, зависимости, лицензии и способ выдачи соответствующего исходного кода.
-- [ ] Собрать минимальный headless `qemu-system-aarch64` для `arm64-v8a` в GitHub Actions; не класть большие runtime-бинарники в Git.
-- [ ] Автоматически проверить ELF ABI/зависимости, `--version`, список машин и наличие TCG; пробный запуск/чистое завершение на Android instrumentation device/emulator.
-- [ ] Упаковать runtime как отдельный проверяемый компонент с manifest, SHA-256, версией и удаляемым кэшем; не загружать исполняемые файлы без проверки.
-- **Приёмка:** нативный движок реально запускается в APK на ARM64 Android, возвращает capability-данные и логи; CI проверяет сборку, но не выдаёт host-тест за тест телефона.
+- [x] Зафиксировать QEMU 11.1.4, Termux recipe revision, динамические зависимости и license/source references; бинарники runtime остаются CI-артефактом, а не Git-файлами.
+- [x] Собрать headless `qemu-system-aarch64` для ARM64 Android в GitHub Actions и подготовить runtime ZIP с manifest и SHA-256.
+- [x] Связать reusable workflow с APK CI; Android APK содержит runtime asset. При первом открытии экрана движка APK безопасно распаковывает его в приватный каталог, проверяет SHA-256 и ARM64 ELF, выставляет права и вызывает `--version` с таймаутом.
+- [ ] Проверить `-machine help`, наличие TCG и чистое завершение на Android instrumentation device/emulator; проверить совместимость runtime bundle и размеры release APK.
+- **Приёмка этапа остаётся незакрытой:** нужен подтверждённый запуск QEMU в sandbox реального ARM64 Android, возврат capability/logs и отчёт о тестовом устройстве. `--version` ещё не проверено на телефоне; CI пока доказывает только сборку/упаковку.
 
-### 2. Первый настоящий Android boot
+### 2. Первый настоящий Android boot — не начат
 
 - [ ] Выбрать и зафиксировать лицензированный generic Android ARM64 guest; проверить источник и целостность kernel/boot/rootfs.
 - [ ] Зафиксировать виртуальную плату, firmware, CPU, RAM, disk bus и параметры загрузки; включить только комбинацию, прошедшую boot-test.
@@ -66,8 +66,9 @@
 
 - Этап 0: профили и импорт сделаны частично; гостевого runtime ещё нет.
 - Архитектурное направление этапа 1 выбрано: QEMU TCG, ARM64, headless, без обязательного AVF.
-- Добавлен reproducible-build prototype: `.github/workflows/qemu-android-runtime.yml` собирает QEMU 11.1.4 через закреплённый Termux recipe revision `6204623c62367a5a8056e9b2584c2836f940d94e`.
-- [x] CI собрал пакет `qemu-system-aarch64-headless` и подтвердил ARM64 ELF с Android Bionic linker; artifact `qemu-android-arm64-prototype` (3.76 MB) приложен к [workflow run 48981525988](https://github.com/Sashaddsww/AndroBox/actions/runs/48981525988).
-- [ ] Этот результат пока **не runtime для APK**: QEMU binary не запускается в CI Linux-host, зависимости не собраны в мобильный bundle, а execution в AndroBox app sandbox не тестировался. Первые два CI запуска выявили исчерпание диска и имя Debian-пакета с `:`; оба препятствия исправлены, третий build/upload прошёл.
-- Первая упаковка closure завершилась на `docker cp` каталога библиотек (QEMU package при этом собрался); packaging script теперь переносит содержимое через `tar` из build container, сохраняя симлинки и показывая точные ошибки в CI annotations.
-- После получения bundle нужно проверить переносимость на Android и выполнить `--version`, `-machine help`, `-accel help` на Android ABI. Только после этого подключать lifecycle к приложению.
+- Reproducible-build prototype `.github/workflows/qemu-android-runtime.yml` собирает QEMU 11.1.4 через закреплённый Termux recipe revision `6204623c62367a5a8056e9b2584c2836f940d94e`.
+- [x] QEMU package и runtime bundle CI собраны/загружены в [run 48989860279](https://github.com/Sashaddsww/AndroBox/actions/runs/48989860279); runtime ZIP artifact `qemu-android-arm64-prototype` размером 25,975,249 bytes. Это build+package evidence, не Android execution evidence.
+- [x] APK workflow вызывает runtime workflow, скачивает bundle и встраивает его как asset; локальные бинарные runtime assets исключены из Git.
+- [x] Реализованы нативная распаковка и ограниченная smoke-проверка QEMU `--version`; UI сообщает готовность движка отдельно от гостя.
+- [ ] После изменения APK CI эта сквозная сборка ещё должна завершиться успешно; проверка в GitHub Actions ожидается.
+- [ ] Запуск QEMU на телефоне, `-machine help`, TCG capability и гостевой Android boot остаются неподтверждёнными. Следующий основной шаг — выполнить engine smoke-test на реальном ARM64 устройстве, затем определить и проверить воспроизводимый bootable guest.
