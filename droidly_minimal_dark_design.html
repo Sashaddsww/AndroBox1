@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101014">
+<title>Droidly — Android Emulator</title>
+<style>
+:root{
+ --bg:#101014;--surface:#18181e;--surface2:#202027;--surface3:#27272f;
+ --line:#2b2b34;--text:#f4f4f6;--muted:#92929d;--dim:#696974;
+ --accent:#8eabff;--accent-bg:#202b45;--green:#77c7a2;--warning:#d9b879;
+}
+*{box-sizing:border-box}
+html{background:#09090b;scroll-behavior:smooth}
+body{margin:0;min-height:100vh;background:#09090b;color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;display:flex;justify-content:center}
+button,input{font:inherit}
+button{cursor:pointer}
+.app{width:100%;max-width:430px;min-height:100vh;background:var(--bg);position:relative;overflow:hidden;padding-bottom:86px}
+.statusbar{height:39px;padding:12px 23px 0;display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:650;letter-spacing:.1px;color:#f0f0f2}
+.system-icons{display:flex;gap:6px;align-items:center}
+.appbar{height:58px;padding:5px 21px 10px;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:10px}
+.brand-icon{height:31px;width:31px;border:1px solid #44444d;border-radius:10px;display:grid;place-items:center;color:#e8e8ed}
+.brand-icon svg{width:18px;height:18px}
+.brand-name{font-size:16px;letter-spacing:-.4px;font-weight:700}
+.avatar{height:31px;width:31px;border:1px solid #393941;border-radius:50%;display:grid;place-items:center;color:#c5c5ce;font-size:11px}
+main{padding:0 20px 24px}
+.screen{display:none;animation:appear .18s ease}
+.screen.active{display:block}
+@keyframes appear{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:none}}
+h1,h2,h3,p{margin-top:0}
+h1{font-size:25px;line-height:1.16;letter-spacing:-.9px;font-weight:680;margin:8px 0 7px}
+h2{font-size:16px;letter-spacing:-.3px;font-weight:650;margin:0}
+h3{font-size:13px;font-weight:650;margin:0}
+p.sub{font-size:12px;line-height:1.5;color:var(--muted);margin:0 0 21px}
+.label{font-size:10px;text-transform:uppercase;letter-spacing:1.15px;color:var(--dim);font-weight:650}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:23px 1px 11px}
+.text-button{border:0;background:none;color:#b8c8f2;font-size:11px;font-weight:600;padding:5px 0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:17px}
+.muted{color:var(--muted)}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:var(--green);font-weight:600}
+.status:before{content:"";height:6px;width:6px;border-radius:50%;background:currentColor}
+.status.offline{color:#85858f}
+.status.offline:before{background:#72727d}
+.primary{border:0;border-radius:13px;padding:13px 15px;background:#f0f0f2;color:#15151a;font-size:12px;font-weight:700}
+.secondary{border:1px solid #3a3a44;border-radius:13px;padding:12px 14px;background:transparent;color:#dedee4;font-size:12px;font-weight:600}
+.icon-button{width:36px;height:36px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:#c9c9d1;display:grid;place-items:center}
+.icon-button svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.welcome{min-height:100vh;background:#101014;position:relative;overflow:hidden;padding:0 25px 31px;display:flex;flex-direction:column}
+.welcome:before{content:"";position:absolute;left:50%;top:13%;transform:translateX(-50%);width:550px;height:410px;border-radius:50%;background:radial-gradient(ellipse at 50% 70%,#164bda 0%,#18377e 22%,#8c826d 34%,#29272a 46%,#101014 66%);filter:blur(35px);opacity:.85}
+.welcome:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 25%,#101014 56%,#101014 100%);pointer-events:none}
+.welcome-status{height:52px;padding-top:14px;display:flex;justify-content:space-between;font-size:12px;font-weight:650;position:relative;z-index:1}
+.welcome-center{position:relative;z-index:1;display:flex;align-items:center;flex-direction:column;text-align:center;margin-top:auto;margin-bottom:auto;padding-top:45px}
+.welcome-mark{width:54px;height:54px;display:grid;place-items:center;margin-bottom:29px;color:#f4f4f5}
+.welcome-mark svg{width:48px;height:48px}
+.welcome-title{font-size:25px;letter-spacing:-.85px;font-weight:680;margin:0 0 10px}
+.welcome-copy{font-size:14px;line-height:1.55;color:#b7b7c0;max-width:305px;margin:0}
+.welcome-bottom{position:relative;z-index:1;margin-top:auto;text-align:center}
+.welcome-cta{width:100%;height:53px;border:0;border-radius:30px;background:#f4f4f5;color:#111116;font-size:14px;font-weight:700;box-shadow:0 0 28px #ffffff18}
+.welcome-login{border:0;background:none;color:#c3c3cb;font-size:12px;padding:20px 0 0}
+.welcome-login b{color:#f3f3f5;font-weight:650}
+.terms{font-size:10px;line-height:1.5;color:#777781;margin:28px auto 0;max-width:300px}
+.device-feature{padding:16px}
+.feature-top{display:flex;align-items:flex-start;justify-content:space-between}
+.feature-name{font-size:17px;letter-spacing:-.4px;font-weight:680;margin:5px 0 4px}
+.feature-meta{font-size:10px;color:var(--muted)}
+.device-preview{height:150px;display:flex;align-items:center;justify-content:center;position:relative}
+.phone{height:130px;width:69px;border:3px solid #656570;border-radius:15px;background:#090b12;padding:4px;box-shadow:0 10px 24px #0007;transform:rotate(5deg)}
+.phone-screen{height:100%;border-radius:9px;background:radial-gradient(circle at 30% 25%,#9fb5f5,transparent 34%),radial-gradient(circle at 76% 75%,#437ac2,transparent 39%),linear-gradient(145deg,#283b75,#111c36 72%);display:flex;align-items:center;flex-direction:column;padding-top:31px;color:#fff}
+.phone-screen strong{font-size:17px;font-weight:400}.phone-screen small{font-size:5px;color:#d9e2ff}
+.feature-bottom{display:flex;align-items:center;justify-content:space-between}
+.feature-bottom .secondary{padding:10px 13px}
+.device-row{display:flex;align-items:center;gap:12px;padding:13px 14px}
+.device-glyph{height:39px;width:34px;border:1px solid #555561;border-radius:9px;display:grid;place-items:center;flex:none}
+.device-glyph span{display:block;width:17px;height:28px;border:1.5px solid #b0b0ba;border-radius:4px;position:relative}
+.device-glyph span:after{content:"";position:absolute;bottom:2px;left:6px;width:3px;height:3px;border-radius:50%;background:#a5a5af}
+.device-text{flex:1;min-width:0}
+.device-text b{display:block;font-size:12px;font-weight:620}
+.device-text small{display:block;color:var(--muted);font-size:10px;margin-top:4px}
+.chevron{font-size:19px;color:#757580}
+.create-row{width:100%;display:flex;align-items:center;gap:11px;padding:14px;border:1px dashed #494953;border-radius:15px;background:transparent;color:#e5e5ea;text-align:left}
+.create-plus{width:30px;height:30px;border-radius:10px;background:#25252d;display:grid;place-items:center;font-size:19px;color:#dcdce2}
+.create-row b{display:block;font-size:12px;font-weight:600}.create-row small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:430px;height:75px;padding:9px 13px calc(9px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);background:#15151b;border-top:1px solid #282830;z-index:10}
+.nav-item{border:0;background:transparent;color:#777782;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:9px;font-weight:550}
+.nav-item svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.nav-item.active{color:#f0f0f4}
+.heading-row{display:flex;align-items:center;gap:10px;margin:7px 0 17px}
+.back{width:34px;height:34px;border:1px solid var(--line);background:var(--surface);border-radius:11px;color:#e1e1e6;font-size:20px}
+.search{width:100%;height:43px;background:var(--surface);border:1px solid var(--line);border-radius:12px;color:#797985;padding:0 13px;display:flex;align-items:center;gap:9px;font-size:11px;margin:12px 0}
+.search svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7}
+.filters{display:flex;gap:7px;margin:0 0 13px}
+.filter{border:1px solid var(--line);border-radius:20px;padding:7px 12px;color:#a0a0aa;background:transparent;font-size:10px}
+.filter.active{background:#e8e8ec;border-color:#e8e8ec;color:#17171c;font-weight:650}
+.device-list-card{overflow:hidden;margin-bottom:10px}
+.device-list-card .device-row+.device-row{border-top:1px solid var(--line)}
+.row-actions{display:flex;gap:8px;align-items:center}
+.small-action{border:1px solid #3a3a44;background:#22222a;color:#e0e0e6;border-radius:10px;padding:8px 11px;font-size:10px;font-weight:600}
+.spec-line{display:flex;gap:17px;border-top:1px solid var(--line);padding:11px 14px;color:#92929c;font-size:9px}
+.form-section{padding:16px;margin-bottom:11px}
+.field-label{display:block;color:#a3a3ad;font-size:10px;margin:2px 0 8px;font-weight:600}
+.input{width:100%;padding:12px 13px;border:1px solid #393943;background:#111116;border-radius:11px;color:#efeff2;font-size:12px;outline:none}
+.field{margin-bottom:17px}.field:last-child{margin-bottom:0}
+.option-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.option{border:1px solid #3b3b45;background:#202027;color:#dddde3;border-radius:12px;padding:12px;text-align:left}
+.option.active{border-color:#a9bdf5;background:#242a3a}
+.option b{display:block;font-size:11px;font-weight:650}.option small{display:block;font-size:9px;color:#92929d;margin-top:4px}
+.segment{display:flex;gap:4px;padding:4px;background:#202027;border-radius:11px}
+.segment button{flex:1;border:0;border-radius:8px;padding:9px 3px;background:transparent;color:#9999a4;font-size:10px}
+.segment button.active{background:#eeeef1;color:#17171c;font-weight:700}
+.slider-line{height:4px;background:#383842;border-radius:10px;position:relative;margin:15px 3px 8px}
+.slider-line:before{content:"";position:absolute;left:0;top:0;width:42%;height:100%;background:#d6d6de;border-radius:10px}
+.slider-line:after{content:"";position:absolute;left:41%;top:-5px;height:14px;width:14px;border-radius:50%;background:#f0f0f2}
+.slider-meta{display:flex;justify-content:space-between;color:#878792;font-size:9px}
+.detail-hero{padding:17px;display:flex;gap:14px;align-items:center}
+.detail-device{height:79px;width:57px;border:3px solid #6c6c78;border-radius:13px;background:radial-gradient(circle at 30% 25%,#a7b9f4,transparent 35%),linear-gradient(145deg,#263a74,#111c35);flex:none}
+.detail-copy{flex:1}.detail-copy h2{font-size:17px;margin:0 0 4px}.detail-copy p{font-size:10px;color:var(--muted);margin:0 0 9px}
+.pill{display:inline-flex;border:1px solid #3c3c46;padding:5px 8px;border-radius:20px;font-size:9px;color:#a0d4b8}
+.action-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.action-button{border:1px solid #393943;background:#1a1a21;color:#e6e6eb;border-radius:12px;padding:12px 8px;font-size:10px;font-weight:600}
+.action-button.primary-dark{background:#e9e9ed;color:#17171c;border-color:#e9e9ed}
+.info-card{padding:3px 14px}
+.info-row{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);font-size:10px}
+.info-row:last-child{border:0}.info-row span{color:#92929d}.info-row b{font-weight:600;text-align:right}
+.emu-header{display:flex;align-items:center;justify-content:space-between;margin:5px 0 15px}
+.emu-frame{padding:16px;background:#181820;border:1px solid #34343e;border-radius:20px}
+.emu-device-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}
+.emu-device-title b{font-size:12px}.emu-device-title small{display:block;color:var(--muted);font-size:9px;margin-top:3px}
+.emu-phone{width:184px;height:337px;padding:6px;border:4px solid #696975;border-radius:29px;background:#080a10;margin:0 auto 15px;box-shadow:0 15px 30px #0008}
+.emu-display{height:100%;border-radius:19px;background:radial-gradient(circle at 25% 27%,#9db4f4,transparent 31%),radial-gradient(circle at 76% 72%,#377eaa,transparent 37%),linear-gradient(145deg,#233a79,#101d39);display:flex;flex-direction:column;align-items:center;color:white;padding:46px 10px 12px;position:relative}
+.emu-display:before{content:"";position:absolute;top:5px;width:42px;height:6px;border-radius:10px;background:#090b12}
+.emu-clock{font-size:27px;font-weight:350}.emu-date{font-size:8px;color:#d9e2f9}
+.emu-icons{margin-top:auto;display:flex;gap:9px}.emu-icons i{width:25px;height:25px;border-radius:8px;background:#ffffffc9}
+.controls{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.control{border:1px solid #3b3b46;border-radius:10px;background:#22222a;color:#d6d6de;padding:9px 2px;text-align:center;font-size:8px}
+.control b{display:block;font-size:15px;font-weight:500;margin-bottom:4px}
+.app-row{display:flex;align-items:center;gap:11px;padding:13px 0;border-bottom:1px solid var(--line)}
+.app-row:last-child{border-bottom:0}
+.app-icon{height:35px;width:35px;border-radius:10px;background:#262631;display:grid;place-items:center;color:#d4d4dc;font-size:15px;flex:none}
+.app-info{flex:1;min-width:0}.app-info b{display:block;font-size:11px;font-weight:600}.app-info small{display:block;color:#888893;font-size:9px;margin-top:4px}
+.snapshot{padding:13px;display:flex;align-items:center;gap:12px;margin-bottom:9px}
+.snapshot-thumb{height:67px;width:54px;border:2px solid #737381;border-radius:10px;background:radial-gradient(circle at 30% 25%,#a8b9ef,transparent 33%),linear-gradient(145deg,#233a75,#101d39);flex:none}
+.snapshot-text{flex:1}.snapshot-text b{font-size:11px;font-weight:650}.snapshot-text small{display:block;color:#92929d;font-size:9px;margin-top:5px;line-height:1.5}
+.setting-group{overflow:hidden;margin-bottom:11px}
+.setting{display:flex;align-items:center;gap:12px;padding:14px;border-bottom:1px solid var(--line)}
+.setting:last-child{border:0}.setting-icon{width:30px;height:30px;border-radius:9px;background:#25252e;color:#bdbdc7;display:grid;place-items:center;font-size:13px}
+.setting-text{flex:1}.setting-text b{display:block;font-size:11px;font-weight:600}.setting-text small{display:block;color:#898994;font-size:9px;margin-top:4px}
+.toast{position:fixed;z-index:30;bottom:91px;left:50%;transform:translate(-50%,10px);opacity:0;transition:.18s;background:#eeeeF1;color:#16161b;border-radius:12px;padding:10px 14px;font-size:11px;font-weight:600;white-space:nowrap;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(min-width:600px){body{padding:22px 0}.app{min-height:850px;border:1px solid #292932;border-radius:28px;box-shadow:0 25px 90px #0008}.bottom-nav{bottom:22px;border-radius:0 0 28px 28px}.welcome{min-height:850px;border-radius:28px}}
+</style>
+</head>
+<body>
+<div class="app">
+<section class="screen active" id="welcome">
+ <div class="welcome">
+  <div class="welcome-status"><span>9:41</span><span class="system-icons">▮▮▮　◉　▰</span></div>
+  <div class="welcome-center">
+   <div class="welcome-mark"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="9" width="13" height="30" rx="6.5"/><rect x="28" y="9" width="13" height="30" rx="6.5"/><path d="M20 17h8M20 31h8"/></svg></div>
+   <h1 class="welcome-title">Добро пожаловать в Droidly</h1>
+   <p class="welcome-copy">Твоя собственная Android-среда.<br>Создавай устройства и запускай приложения.</p>
+  </div>
+  <div class="welcome-bottom">
+   <button class="welcome-cta" onclick="showScreen('home')">Начать</button>
+   <button class="welcome-login" onclick="showScreen('home')">Уже используешь Droidly? <b>Войти</b></button>
+   <div class="terms">Продолжая, вы принимаете Условия использования и Политику конфиденциальности.</div>
+  </div>
+ </div>
+</section>
+<div id="main-app" style="display:none">
+ <div class="statusbar"><span>9:41</span><span class="system-icons">▮▮▮　◉　▰</span></div>
+ <header class="appbar">
+  <div class="brand"><div class="brand-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="3" width="6" height="18" rx="2.5"/><rect x="14" y="3" width="6" height="18" rx="2.5"/><path d="M10 8h4M10 16h4"/></svg></div><div class="brand-name">Droidly</div></div>
+  <button class="avatar" onclick="toast('Профиль')">D</button>
+ </header>
+ <main>
+  <section class="screen active" id="home">
+   <div class="label">ВАША СРЕДА</div><h1>Мои устройства</h1><p class="sub">Всё готово к работе.</p>
+   <div class="card device-feature">
+    <div class="feature-top"><div><div class="label">АКТИВНОЕ УСТРОЙСТВО</div><div class="feature-name">Pixel 8 Pro</div><div class="feature-meta">Android 15 · API 35</div><div style="margin-top:9px"><span class="status">Работает</span></div></div><button class="icon-button" onclick="showScreen('detail')"><svg viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></svg></button></div>
+    <div class="device-preview"><div class="phone"><div class="phone-screen"><strong>9:41</strong><small>Saturday, December 12</small></div></div></div>
+    <div class="feature-bottom"><span class="feature-meta">Последний запуск · сейчас</span><button class="secondary" onclick="showScreen('emulator')">Открыть эмулятор&nbsp; ↗</button></div>
+   </div>
+   <div class="section-head"><h2>Другие устройства</h2><button class="text-button" onclick="showScreen('devices')">Все</button></div>
+   <div class="card device-list-card">
+    <div class="device-row" onclick="showScreen('detail')"><div class="device-glyph"><span></span></div><div class="device-text"><b>Pixel 7</b><small>Android 14 · 6 GB RAM</small></div><span class="status offline">Остановлено</span><span class="chevron">›</span></div>
+    <div class="device-row" onclick="showScreen('detail')"><div class="device-glyph"><span style="width:24px;height:21px;border-radius:4px"></span></div><div class="device-text"><b>Pixel Tablet</b><small>Android 13 · 8 GB RAM</small></div><span class="status offline">Остановлено</span><span class="chevron">›</span></div>
+   </div>
+   <button class="create-row" onclick="showScreen('create')"><span class="create-plus">＋</span><span><b>Создать устройство</b><small>Настроить новый Android-эмулятор</small></span><span class="chevron" style="margin-left:auto">›</span></button>
+  </section>
+  <section class="screen" id="devices">
+   <div class="label">КОЛЛЕКЦИЯ</div><h1>Устройства</h1><p class="sub">Управляйте виртуальными устройствами.</p>
+   <div class="search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>Поиск устройств</div>
+   <div class="filters"><button class="filter active" onclick="filterDevices(this,'all')">Все</button><button class="filter" onclick="filterDevices(this,'running')">Запущенные</button><button class="filter" onclick="filterDevices(this,'stopped')">Остановленные</button></div>
+   <div class="card device-list-card" data-device="running"><div class="device-row"><div class="device-glyph"><span></span></div><div class="device-text"><b>Pixel 8 Pro</b><small>Android 15 · API 35</small></div><span class="status">Работает</span><button class="icon-button" onclick="showScreen('detail')">›</button></div><div class="spec-line"><span>1440 × 3120</span><span>8 GB RAM</span><span>x86_64</span></div></div>
+   <div class="card device-list-card" data-device="stopped"><div class="device-row"><div class="device-glyph"><span></span></div><div class="device-text"><b>Pixel 7</b><small>Android 14 · API 34</small></div><span class="status offline">Остановлено</span><button class="icon-button" onclick="showScreen('detail')">›</button></div><div class="spec-line"><span>1080 × 2400</span><span>6 GB RAM</span><span>x86_64</span></div></div>
+   <div class="card device-list-card" data-device="stopped"><div class="device-row"><div class="device-glyph"><span style="width:24px;height:21px;border-radius:4px"></span></div><div class="device-text"><b>Pixel Tablet</b><small>Android 13 · API 33</small></div><span class="status offline">Остановлено</span><button class="icon-button" onclick="showScreen('detail')">›</button></div><div class="spec-line"><span>1600 × 2560</span><span>8 GB RAM</span><span>ARM64</span></div></div>
+   <button class="create-row" onclick="showScreen('create')"><span class="create-plus">＋</span><span><b>Новое устройство</b><small>Создать конфигурацию</small></span><span class="chevron" style="margin-left:auto">›</span></button>
+  </section>
+  <section class="screen" id="create">
+   <div class="heading-row"><button class="back" onclick="showScreen('devices')">‹</button><div><div class="label">НОВАЯ КОНФИГУРАЦИЯ</div><h1 style="font-size:21px;margin:2px 0">Создать устройство</h1></div></div>
+   <p class="sub">Выберите параметры виртуального устройства.</p>
+   <div class="card form-section">
+    <div class="field"><label class="field-label">Название</label><input class="input" value="My Pixel"></div>
+    <div class="field"><label class="field-label">Модель устройства</label><div class="option-grid"><button class="option active" onclick="selectOption(this)"><b>Pixel 9 Pro</b><small>6.3″ · Флагман</small></button><button class="option" onclick="selectOption(this)"><b>Pixel 8</b><small>6.2″ · Стандарт</small></button><button class="option" onclick="selectOption(this)"><b>Pixel Tablet</b><small>11″ · Планшет</small></button><button class="option" onclick="selectOption(this)"><b>Custom</b><small>Своя конфигурация</small></button></div></div>
+    <div class="field"><label class="field-label">Версия Android</label><div class="segment"><button onclick="selectSegment(this)">16</button><button class="active" onclick="selectSegment(this)">15</button><button onclick="selectSegment(this)">14</button><button onclick="selectSegment(this)">13</button></div></div>
+   </div>
+   <div class="card form-section">
+    <div class="field"><label class="field-label">Оперативная память <b style="float:right;color:#eee">4 GB</b></label><div class="slider-line"></div><div class="slider-meta"><span>1 GB</span><span>16 GB</span></div></div>
+    <div class="field"><label class="field-label">Разрешение экрана</label><div class="segment"><button onclick="selectSegment(this)">HD</button><button class="active" onclick="selectSegment(this)">FHD+</button><button onclick="selectSegment(this)">QHD+</button></div></div>
+    <div class="field"><label class="field-label">Архитектура</label><div class="segment"><button class="active" onclick="selectSegment(this)">x86_64</button><button onclick="selectSegment(this)">ARM64</button></div></div>
+   </div>
+   <button class="primary" style="width:100%" onclick="toast('Конфигурация сохранена · демо')">Создать устройство</button>
+  </section>
+  <section class="screen" id="detail">
+   <div class="heading-row"><button class="back" onclick="showScreen('home')">‹</button><div><div class="label">УСТРОЙСТВО</div><h1 style="font-size:21px;margin:2px 0">Pixel 8 Pro</h1></div><button class="icon-button" style="margin-left:auto" onclick="toast('Настройки устройства')">···</button></div>
+   <div class="card detail-hero"><div class="detail-device"></div><div class="detail-copy"><h2>Pixel 8 Pro</h2><p>Android 15 · API 35</p><span class="pill">● &nbsp; Запущено</span></div></div>
+   <div class="action-grid"><button class="action-button primary-dark" onclick="showScreen('emulator')">Открыть эмулятор&nbsp; ↗</button><button class="action-button" onclick="toast('Устройство остановлено')">Остановить</button></div>
+   <div class="section-head"><h2>Параметры</h2></div>
+   <div class="card info-card"><div class="info-row"><span>Модель</span><b>Google Pixel 8 Pro</b></div><div class="info-row"><span>Версия Android</span><b>Android 15</b></div><div class="info-row"><span>Уровень API</span><b>35</b></div><div class="info-row"><span>Разрешение</span><b>1440 × 3120</b></div><div class="info-row"><span>Архитектура</span><b>x86_64</b></div><div class="info-row"><span>Оперативная память</span><b>8 GB</b></div><div class="info-row"><span>Хранилище</span><b>64 GB</b></div></div>
+   <div class="section-head"><h2>Данные устройства</h2></div>
+   <div class="card info-card"><div class="info-row"><span>Установленные приложения</span><b>12</b></div><div class="info-row"><span>Сохранённые снимки</span><b>3</b></div><div class="info-row"><span>Последний запуск</span><b>Сегодня, 09:32</b></div></div>
+  </section>
+  <section class="screen" id="emulator">
+   <div class="emu-header"><div class="heading-row" style="margin:0"><button class="back" onclick="showScreen('detail')">‹</button><div><h2>Pixel 8 Pro</h2><div class="muted" style="font-size:9px;margin-top:3px">Android 15 · Запущено</div></div></div><span class="status">Активен</span></div>
+   <div class="emu-frame"><div class="emu-device-title"><div><b>Экран устройства</b><small>1440 × 3120 · 60 Hz</small></div><button class="icon-button" onclick="toast('Снимок экрана · демо')">▣</button></div>
+    <div class="emu-phone"><div class="emu-display"><div class="emu-clock">9:41</div><div class="emu-date">Saturday, December 12</div><div class="emu-icons"><i></i><i></i><i></i><i></i></div></div></div>
+    <div class="controls"><button class="control" onclick="toast('Питание')"><b>⏻</b>Питание</button><button class="control" onclick="toast('Громкость')"><b>◖</b>Громкость</button><button class="control" onclick="toast('Поворот')"><b>⟳</b>Поворот</button><button class="control" onclick="toast('Скриншот')"><b>▣</b>Скриншот</button><button class="control" onclick="toast('Назад')"><b>‹</b>Назад</button><button class="control" onclick="toast('Домой')"><b>⌂</b>Домой</button><button class="control" onclick="toast('Недавние')"><b>▢</b>Недавние</button><button class="control" onclick="toast('Настройки')"><b>⚙</b>Настройки</button></div>
+   </div>
+   <div class="section-head"><h2>Ресурсы</h2><span class="label">ДЕМО-ДАННЫЕ</span></div>
+   <div class="card info-card"><div class="info-row"><span>Загрузка CPU</span><b>18%</b></div><div class="info-row"><span>Использование RAM</span><b>3.2 / 8 GB</b></div><div class="info-row"><span>Частота кадров</span><b>60 FPS</b></div></div>
+  </section>
+  <section class="screen" id="apps">
+   <div class="label">PIXEL 8 PRO</div><h1>Приложения</h1><p class="sub">Управление установленными приложениями.</p>
+   <div class="search"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>Поиск приложений</div>
+   <div class="card" style="padding:2px 14px">
+    <div class="app-row"><div class="app-icon">⚙</div><div class="app-info"><b>Настройки</b><small>com.android.settings</small></div><span class="chevron">›</span></div>
+    <div class="app-row"><div class="app-icon">◉</div><div class="app-info"><b>Google Play Маркет</b><small>com.android.vending</small></div><span class="chevron">›</span></div>
+    <div class="app-row"><div class="app-icon">▣</div><div class="app-info"><b>Камера</b><small>com.google.android.GoogleCamera</small></div><span class="chevron">›</span></div>
+    <div class="app-row"><div class="app-icon">✉</div><div class="app-info"><b>Gmail</b><small>com.google.android.gm</small></div><span class="chevron">›</span></div>
+    <div class="app-row"><div class="app-icon">◌</div><div class="app-info"><b>Chrome</b><small>com.android.chrome</small></div><span class="chevron">›</span></div>
+    <div class="app-row"><div class="app-icon">♫</div><div class="app-info"><b>YouTube Music</b><small>com.google.android.apps.youtube.music</small></div><span class="chevron">›</span></div>
+   </div>
+   <button class="secondary" style="width:100%;margin-top:13px" onclick="toast('Выбор APK-файла · демо')">＋ &nbsp; Установить APK</button>
+  </section>
+  <section class="screen" id="snapshots">
+   <div class="label">ВОССТАНОВЛЕНИЕ</div><h1>Снимки состояния</h1><p class="sub">Сохранённые состояния виртуальных устройств.</p>
+   <div class="card snapshot"><div class="snapshot-thumb"></div><div class="snapshot-text"><b>Перед установкой приложений</b><small>Сегодня, 09:32<br>Pixel 8 Pro · 2.4 GB</small></div><span class="chevron">›</span></div>
+   <div class="card snapshot"><div class="snapshot-thumb" style="filter:hue-rotate(35deg)"></div><div class="snapshot-text"><b>Чистая система</b><small>Вчера, 18:16<br>Pixel 8 Pro · 2.1 GB</small></div><span class="chevron">›</span></div>
+   <div class="card snapshot"><div class="snapshot-thumb" style="filter:hue-rotate(90deg)"></div><div class="snapshot-text"><b>Первый запуск</b><small>10 декабря, 12:05<br>Pixel 8 Pro · 1.9 GB</small></div><span class="chevron">›</span></div>
+   <button class="secondary" style="width:100%;margin-top:5px" onclick="toast('Снимок создан · демо')">＋ &nbsp; Создать снимок</button>
+  </section>
+  <section class="screen" id="settings">
+   <div class="label">ПРИЛОЖЕНИЕ</div><h1>Настройки</h1><p class="sub">Параметры Droidly и виртуальных устройств.</p>
+   <div class="label" style="margin:22px 2px 9px">ОБЩИЕ</div>
+   <div class="card setting-group">
+    <div class="setting"><div class="setting-icon">◐</div><div class="setting-text"><b>Тема оформления</b><small>Тёмная</small></div><span class="chevron">›</span></div>
+    <div class="setting"><div class="setting-icon">文</div><div class="setting-text"><b>Язык</b><small>Русский</small></div><span class="chevron">›</span></div>
+    <div class="setting"><div class="setting-icon">♧</div><div class="setting-text"><b>Уведомления</b><small>События устройств</small></div><span class="chevron">›</span></div>
+   </div>
+   <div class="label" style="margin:22px 2px 9px">ЭМУЛЯТОР</div>
+   <div class="card setting-group">
+    <div class="setting"><div class="setting-icon">▤</div><div class="setting-text"><b>Хранилище</b><small>Файлы и общие папки</small></div><span class="chevron">›</span></div>
+    <div class="setting"><div class="setting-icon">⌁</div><div class="setting-text"><b>Сеть</b><small>Подключение и прокси</small></div><span class="chevron">›</span></div>
+    <div class="setting"><div class="setting-icon">⚙</div><div class="setting-text"><b>Производительность</b><small>Рендеринг и ресурсы</small></div><span class="chevron">›</span></div>
+   </div>
+   <div class="label" style="margin:22px 2px 9px">ИНФОРМАЦИЯ</div>
+   <div class="card setting-group">
+    <div class="setting"><div class="setting-icon">ⓘ</div><div class="setting-text"><b>О приложении</b><small>Droidly · Версия 1.0.0</small></div><span class="chevron">›</span></div>
+    <div class="setting"><div class="setting-icon">♡</div><div class="setting-text"><b>Обратная связь</b><small>Оставить отзыв</small></div><span class="chevron">›</span></div>
+   </div>
+  </section>
+ </main>
+ <nav class="bottom-nav">
+  <button class="nav-item active" data-tab="home" onclick="showScreen('home')"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>Главная</button>
+  <button class="nav-item" data-tab="devices" onclick="showScreen('devices')"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M10 18h4"/></svg>Устройства</button>
+  <button class="nav-item" data-tab="apps" onclick="showScreen('apps')"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Приложения</button>
+  <button class="nav-item" data-tab="settings" onclick="showScreen('settings')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l-1.6 1.6a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6h-2.3a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-1.6-1.6a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.6-1H5a1.7 1.7 0 0 0 0-2.3h2.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L10 7.2a1.7 1.7 0 0 0 1.9.3 1.7 1.7 0 0 0 1-1.6h2.3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l1.6 1.6a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1v2.3a1.7 1.7 0 0 0-1.6 1z"/></svg>Настройки</button>
+ </nav>
+</div>
+<div class="toast" id="toast"></div>
+</div>
+<script>
+const ids=['home','devices','create','detail','emulator','apps','snapshots','settings'];
+function showScreen(id){
+ document.getElementById('welcome').classList.remove('active');
+ document.getElementById('main-app').style.display='block';
+ ids.forEach(s=>document.getElementById(s).classList.toggle('active',s===id));
+ document.querySelectorAll('.nav-item[data-tab]').forEach(n=>n.classList.toggle('active',n.dataset.tab===id));
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+let t;
+function toast(message){const el=document.getElementById('toast');el.textContent=message;el.classList.add('show');clearTimeout(t);t=setTimeout(()=>el.classList.remove('show'),1750)}
+function selectOption(el){el.parentElement.querySelectorAll('.option').forEach(x=>x.classList.remove('active'));el.classList.add('active')}
+function selectSegment(el){el.parentElement.querySelectorAll('button').forEach(x=>x.classList.remove('active'));el.classList.add('active')}
+function filterDevices(el,state){document.querySelectorAll('.filters .filter').forEach(x=>x.classList.remove('active'));el.classList.add('active');document.querySelectorAll('[data-device]').forEach(x=>x.style.display=state==='all'||x.dataset.device===state?'block':'none')}
+</script>
+</body>
+</html>
