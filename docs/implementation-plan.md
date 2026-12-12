@@ -25,7 +25,7 @@
 - [x] Собрать headless `qemu-system-aarch64` для ARM64 Android в GitHub Actions и подготовить runtime ZIP с manifest и SHA-256.
 - [x] Связать reusable workflow с APK CI; APK включает runtime asset и QEMU executable как ABI-matched JNI payload, извлекаемый в Android `nativeLibraryDir` (путь запуска обновлён после подтверждённого `EACCES` из `files/`). Зависимости распаковываются в приватный каталог, SHA-256 и ARM64 ELF проверяются до ограниченного `--version`.
 - [ ] Проверить `-machine help`, наличие TCG и чистое завершение на Android instrumentation device/emulator; проверить совместимость runtime bundle и размеры release APK.
-- **Приёмка этапа остаётся незакрытой:** пользователь сообщил `error=13, Permission denied` при попытке execve из `/data/user/0/.../files`. Исправление переносит запускаемый ELF в извлекаемую `nativeLibraryDir`; нужен новый APK и повторная проверка `--version` на Poco X8 Pro. Пока подтверждены только runtime build/package и APK CI, не исполнение после этой правки.
+- **Приёмка этапа остаётся незакрытой:** пользователь сообщил `error=13, Permission denied` при попытке execve из `/data/user/0/.../files`. Запускаемый ELF перенесён в извлекаемую `nativeLibraryDir`; новый APK успешно собран, а CI проверил присутствие файла в APK и неизменность SHA-256 в [run 49009826592](https://github.com/Sashaddsww/AndroBox/actions/runs/49009826592). Ожидается установка/проверка `--version` на Poco X8 Pro; успешный CI не подтверждает выполнение на устройстве.
 
 ### 2. Первый настоящий Android boot — не начат
 
