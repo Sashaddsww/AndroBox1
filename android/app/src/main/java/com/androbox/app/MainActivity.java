@@ -255,8 +255,8 @@ public class MainActivity extends FlutterActivity {
         command.add("tcg");
         command.add("-cpu");
         command.add("cortex-a57");
-        command.add("-bios");
-        command.add("none");
+        // Omit -bios for this empty-machine init test. QEMU treats `-bios none`
+        // as a literal ROM filename and fails with "Could not find ROM image 'none'".
         command.add("-m");
         command.add("128M");
         command.add("-smp");
