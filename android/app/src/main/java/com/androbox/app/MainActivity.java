@@ -76,7 +76,8 @@ public class MainActivity extends FlutterActivity {
         ActivityManager.MemoryInfo memoryInfo = new ActivityManager.MemoryInfo();
         ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
         if (manager != null) manager.getMemoryInfo(memoryInfo);
-        values.put("memoryGb", (int) Math.max(1, Math.round(memoryInfo.totalMem / (1024.0 * 1024 * 1024))));
+        values.put("totalMemoryMb", (int) Math.max(0, Math.round(memoryInfo.totalMem / (1024.0 * 1024))));
+        values.put("availableMemoryMb", (int) Math.max(0, Math.round(memoryInfo.availMem / (1024.0 * 1024))));
         // This is an OS feature flag only. Its presence does not mean this app
         // can create arbitrary guests or boot a user-supplied Android image.
         values.put("virtualizationFramework",

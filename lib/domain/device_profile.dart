@@ -2,6 +2,22 @@ enum SystemFamily { android, lineageOs, custom }
 
 enum DeviceState { configured, unavailable }
 
+enum RamAllocation { automatic, manual }
+
+/// Conservative guest-memory suggestion based on the current host snapshot.
+/// This is a sizing policy only; the VM backend must re-evaluate it before boot.
+abstract final class MemoryAdvisor {
+  static int? recommendedRamGb(HostCapabilities host) {
+    if (host.totalMemoryMb <= 0 || host.availableMemoryMb <= 0) return null;
+    final reserveMb = (host.totalMemoryMb * 0.20).round().clamp(1536, 3072).toInt();
+    final availableAfterReserve = host.availableMemoryMb - reserveMb;
+    final totalBasedCap = (host.totalMemoryMb * 0.35).floor();
+    final budgetMb = availableAfterReserve < totalBasedCap ? availableAfterReserve : totalBasedCap;
+    if (budgetMb < 1024) return null;
+    return (budgetMb ~/ 1024).clamp(1, 8).toInt();
+  }
+}
+
 class SystemImage {
   const SystemImage({
     required this.name,
@@ -43,6 +59,7 @@ class DeviceProfile {
     required this.apiLevel,
     required this.model,
     required this.ramGb,
+    this.ramAllocation = RamAllocation.manual,
     required this.storageGb,
     required this.resolution,
     required this.architecture,
@@ -56,7 +73,10 @@ class DeviceProfile {
   final String androidVersion;
   final int apiLevel;
   final String model;
+  /// Manual size, or the last safe estimate for automatic mode. A VM runtime
+  /// must recalculate automatic mode using fresh host memory before boot.
   final int ramGb;
+  final RamAllocation ramAllocation;
   final int storageGb;
   final String resolution;
   final String architecture;
@@ -65,6 +85,11 @@ class DeviceProfile {
 
   DeviceState get state => DeviceState.configured;
   bool get hasImage => image != null;
+  String get ramSummary => switch (ramAllocation) {
+        RamAllocation.manual => '$ramGb GB',
+        RamAllocation.automatic when ramGb > 0 => 'Авто · ориентир $ramGb GB',
+        RamAllocation.automatic => 'Авто · пересчёт при запуске',
+      };
 
   String get systemName => switch (family) {
         SystemFamily.android => 'Android $androidVersion',
@@ -80,6 +105,7 @@ class DeviceProfile {
         'apiLevel': apiLevel,
         'model': model,
         'ramGb': ramGb,
+        'ramAllocation': ramAllocation.name,
         'storageGb': storageGb,
         'resolution': resolution,
         'architecture': architecture,
@@ -100,6 +126,10 @@ class DeviceProfile {
       apiLevel: (json['apiLevel'] as num?)?.toInt() ?? 35,
       model: json['model'] as String? ?? 'Pixel 8',
       ramGb: (json['ramGb'] as num?)?.toInt() ?? 4,
+      ramAllocation: RamAllocation.values.firstWhere(
+        (value) => value.name == json['ramAllocation'],
+        orElse: () => RamAllocation.manual,
+      ),
       storageGb: (json['storageGb'] as num?)?.toInt() ?? 32,
       resolution: json['resolution'] as String? ?? '1080 × 2400',
       architecture: json['architecture'] as String? ?? 'ARM64',
@@ -117,7 +147,8 @@ class HostCapabilities {
     required this.androidVersion,
     required this.apiLevel,
     required this.architecture,
-    required this.memoryGb,
+    required this.totalMemoryMb,
+    required this.availableMemoryMb,
     required this.virtualizationFramework,
   });
 
@@ -125,15 +156,20 @@ class HostCapabilities {
   final String androidVersion;
   final int apiLevel;
   final String architecture;
-  final int memoryGb;
+  final int totalMemoryMb;
+  final int availableMemoryMb;
   final bool virtualizationFramework;
+
+  int get memoryGb => (totalMemoryMb / 1024).round();
+  int get availableMemoryGb => (availableMemoryMb / 1024).floor();
 
   factory HostCapabilities.unknown() => const HostCapabilities(
         device: 'Устройство Android',
         androidVersion: '—',
         apiLevel: 0,
         architecture: '—',
-        memoryGb: 0,
+        totalMemoryMb: 0,
+        availableMemoryMb: 0,
         virtualizationFramework: false,
       );
 
@@ -142,7 +178,10 @@ class HostCapabilities {
         androidVersion: json['androidVersion'] as String? ?? '—',
         apiLevel: (json['apiLevel'] as num?)?.toInt() ?? 0,
         architecture: json['architecture'] as String? ?? '—',
-        memoryGb: (json['memoryGb'] as num?)?.toInt() ?? 0,
+        totalMemoryMb: (json['totalMemoryMb'] as num?)?.toInt() ??
+            ((json['memoryGb'] as num?)?.toInt() ?? 0) * 1024,
+        availableMemoryMb: (json['availableMemoryMb'] as num?)?.toInt() ??
+            ((json['availableMemoryGb'] as num?)?.toInt() ?? 0) * 1024,
         virtualizationFramework: json['virtualizationFramework'] as bool? ?? false,
       );
 }

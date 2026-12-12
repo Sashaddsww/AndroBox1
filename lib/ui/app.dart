@@ -39,7 +39,7 @@ class _AppShellState extends State<AppShell> {
   Future<void> _createDevice() async {
     final created = await Navigator.of(context).push<DeviceProfile>(
       MaterialPageRoute(
-        builder: (_) => CreateDeviceScreen(repository: _repository, bridge: _bridge),
+        builder: (_) => CreateDeviceScreen(repository: _repository, bridge: _bridge, host: _host, hostLoaded: _hostLoaded),
       ),
     );
     if (created != null && mounted) setState(() => _tab = 1);
@@ -326,6 +326,7 @@ class SettingsScreen extends StatelessWidget {
             InfoLine(label: 'Android', value: host.apiLevel == 0 ? 'Не удалось определить' : '${host.androidVersion} · API ${host.apiLevel}'),
             InfoLine(label: 'Архитектура хоста', value: host.architecture),
             InfoLine(label: 'Оперативная память', value: host.memoryGb == 0 ? '—' : '${host.memoryGb} GB'),
+            InfoLine(label: 'Свободно сейчас', value: host.availableMemoryMb == 0 ? '—' : _formatBytes(host.availableMemoryMb * 1024)),
             InfoLine(label: 'AVF в прошивке', value: host.virtualizationFramework ? 'Обнаружен флаг ОС' : 'Не обнаружен'),
           ]),
           const SizedBox(height: 7),
@@ -553,7 +554,7 @@ class DeviceProfileCard extends StatelessWidget {
           ]),
           const SizedBox(height: 15),
           Wrap(spacing: 7, runSpacing: 7, children: [
-            _SpecChip(icon: Icons.memory_outlined, label: '${profile.ramGb} GB'),
+            _SpecChip(icon: Icons.memory_outlined, label: profile.ramSummary),
             _SpecChip(icon: Icons.aspect_ratio_rounded, label: profile.resolution),
             _SpecChip(icon: Icons.architecture_rounded, label: profile.architecture),
           ]),
@@ -580,7 +581,7 @@ class DeviceListTile extends StatelessWidget {
         child: Row(children: [_DeviceGlyph(tablet: false, compact: true), const SizedBox(width: 11),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(profile.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 3), Text('${profile.systemName} · ${profile.ramGb} GB RAM', maxLines: 1, overflow: TextOverflow.ellipsis,
+            const SizedBox(height: 3), Text('${profile.systemName} · ${profile.ramSummary} RAM', maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: AppColors.muted, fontSize: 10)),
           ])), const Icon(Icons.chevron_right_rounded, color: AppColors.faint)])),
     ));

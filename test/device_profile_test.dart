@@ -12,7 +12,8 @@ void main() {
         androidVersion: '15',
         apiLevel: 35,
         model: 'Pixel 8',
-        ramGb: 6,
+        ramGb: 2,
+        ramAllocation: RamAllocation.automatic,
         storageGb: 64,
         resolution: '1080 × 2400',
         architecture: 'ARM64',
@@ -30,6 +31,8 @@ void main() {
       expect(restored.name, profile.name);
       expect(restored.systemName, 'LineageOS · Android 15');
       expect(restored.apiLevel, 35);
+      expect(restored.ramAllocation, RamAllocation.automatic);
+      expect(restored.ramSummary, 'Авто · ориентир 2 GB');
       expect(restored.image?.uri, profile.image?.uri);
       expect(restored.state, DeviceState.configured);
     });
@@ -38,8 +41,38 @@ void main() {
       final profile = DeviceProfile.fromJson({'id': 'legacy', 'family': 'removed-option'});
       expect(profile.id, 'legacy');
       expect(profile.family, SystemFamily.android);
+      expect(profile.ramAllocation, RamAllocation.manual);
       expect(profile.hasImage, isFalse);
       expect(profile.state, DeviceState.configured);
+    });
+  });
+
+  group('MemoryAdvisor', () {
+    test('leaves headroom for Android and caps the guest estimate', () {
+      const host = HostCapabilities(
+        device: 'Test phone',
+        androidVersion: '16',
+        apiLevel: 36,
+        architecture: 'arm64-v8a',
+        totalMemoryMb: 8192,
+        availableMemoryMb: 4096,
+        virtualizationFramework: false,
+      );
+      expect(MemoryAdvisor.recommendedRamGb(host), 2);
+    });
+
+    test('does not recommend guest RAM when Android needs the remaining memory', () {
+      const host = HostCapabilities(
+        device: 'Low-memory phone',
+        androidVersion: '14',
+        apiLevel: 34,
+        architecture: 'arm64-v8a',
+        totalMemoryMb: 4096,
+        availableMemoryMb: 1800,
+        virtualizationFramework: false,
+      );
+      expect(MemoryAdvisor.recommendedRamGb(host), isNull);
+      expect(MemoryAdvisor.recommendedRamGb(HostCapabilities.unknown()), isNull);
     });
   });
 }

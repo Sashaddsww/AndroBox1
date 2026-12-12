@@ -7,9 +7,11 @@ import 'components.dart';
 import 'app_theme.dart';
 
 class CreateDeviceScreen extends StatefulWidget {
-  const CreateDeviceScreen({super.key, required this.repository, required this.bridge});
+  const CreateDeviceScreen({super.key, required this.repository, required this.bridge, required this.host, required this.hostLoaded});
   final DeviceRepository repository;
   final NativeBridge bridge;
+  final HostCapabilities host;
+  final bool hostLoaded;
 
   @override
   State<CreateDeviceScreen> createState() => _CreateDeviceScreenState();
@@ -20,6 +22,9 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
   final _name = TextEditingController(text: 'Мой Android');
   int _step = 0;
   int _ram = 4;
+  RamAllocation _ramAllocation = RamAllocation.automatic;
+  late HostCapabilities _host = widget.host;
+  late bool _hostLoaded = widget.hostLoaded;
   int _storage = 32;
   int _modelIndex = 0;
   int _versionIndex = 1;
@@ -34,6 +39,17 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
     ('16', 36), ('15', 35), ('14', 34), ('13', 33),
   ];
   static const _resolutions = ['720 × 1600', '1080 × 2400', '1440 × 3120', '1600 × 2560'];
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_hostLoaded) {
+      widget.bridge.getHostCapabilities().then((capabilities) {
+        if (!mounted) return;
+        setState(() { _host = capabilities; _hostLoaded = true; });
+      });
+    }
+  }
 
   @override
   void dispose() { _name.dispose(); super.dispose(); }
@@ -55,7 +71,13 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) { setState(() => _step = 0); return; }
     setState(() => _saving = true);
+    final freshHost = await widget.bridge.getHostCapabilities();
+    if (!mounted) return;
+    if (freshHost.totalMemoryMb > 0) { _host = freshHost; _hostLoaded = true; }
     final version = _versions[_versionIndex];
+    final estimatedRam = _ramAllocation == RamAllocation.automatic
+        ? MemoryAdvisor.recommendedRamGb(_host)
+        : _ram;
     final profile = DeviceProfile(
       id: DateTime.now().microsecondsSinceEpoch.toString(),
       name: _name.text.trim(),
@@ -63,7 +85,8 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
       androidVersion: version.$1,
       apiLevel: version.$2,
       model: _models[_modelIndex],
-      ramGb: _ram,
+      ramGb: estimatedRam ?? 0,
+      ramAllocation: _ramAllocation,
       storageGb: _storage,
       resolution: _resolutions[_resolutionIndex],
       architecture: _architecture,
@@ -145,7 +168,17 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
       ])),
       const SizedBox(height: 11),
       _FieldGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _SliderField(title: 'Оперативная память', value: _ram, min: 2, max: 12, unit: 'GB',
+        const _FieldLabel('Оперативная память'),
+        Wrap(spacing: 8, children: [
+          ChoiceChip(label: const Text('Автоматически'), selected: _ramAllocation == RamAllocation.automatic,
+            onSelected: (_) => setState(() => _ramAllocation = RamAllocation.automatic)),
+          ChoiceChip(label: const Text('Вручную'), selected: _ramAllocation == RamAllocation.manual,
+            onSelected: (_) => setState(() => _ramAllocation = RamAllocation.manual)),
+        ]),
+        const SizedBox(height: 9),
+        if (_ramAllocation == RamAllocation.automatic)
+          _AutomaticRamAdvice(host: _host, loaded: _hostLoaded)
+        else _SliderField(title: 'Объём памяти', value: _ram, min: 2, max: 12, unit: 'GB',
           onChanged: (value) => setState(() => _ram = value)),
         const Divider(height: 24),
         _SliderField(title: 'Виртуальное хранилище', value: _storage, min: 16, max: 128, divisions: 7, unit: 'GB',
@@ -159,9 +192,15 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
           onSelected: (_) => setState(() => _architecture = arch))).toList()),
       ])),
       const SizedBox(height: 12),
-      const _InformationCallout(text: 'Параметры — только метаданные профиля. Приложение ещё не выделяет гостю RAM и не создаёт виртуальный диск.'),
+      const _InformationCallout(text: 'Авто-режим рассчитывает ориентир по доступной памяти и резерву Android. Это настройка профиля, не фактическое выделение: перед запуском VM бюджет нужно пересчитать и передать настоящему движку.'),
     ],
   );
+
+  String get _ramDescription {
+    if (_ramAllocation == RamAllocation.manual) return 'Вручную · $_ram GB';
+    final estimate = MemoryAdvisor.recommendedRamGb(_host);
+    return estimate == null ? 'Авто · расчёт перед запуском' : 'Авто · сейчас около $estimate GB';
+  }
 
   Widget _review() {
     final version = _versions[_versionIndex];
@@ -183,7 +222,7 @@ class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
         const SizedBox(height: 17),
         InfoCard(children: [
           InfoLine(label: 'Модель', value: _models[_modelIndex]),
-          InfoLine(label: 'Оперативная память', value: '$_ram GB'),
+          InfoLine(label: 'Оперативная память', value: _ramDescription),
           InfoLine(label: 'Хранилище', value: '$_storage GB'),
           InfoLine(label: 'Разрешение', value: _resolutions[_resolutionIndex]),
           InfoLine(label: 'Архитектура гостя', value: _architecture),
@@ -242,7 +281,8 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
           InfoLine(label: 'API Level', value: '${_profile.apiLevel}'),
           InfoLine(label: 'Разрешение профиля', value: _profile.resolution),
           InfoLine(label: 'Архитектура гостя', value: _profile.architecture),
-          InfoLine(label: 'Память профиля', value: '${_profile.ramGb} GB RAM · ${_profile.storageGb} GB'),
+          InfoLine(label: 'Оперативная память', value: _profile.ramSummary),
+          InfoLine(label: 'Виртуальное хранилище', value: '${_profile.storageGb} GB'),
           InfoLine(label: 'Системный образ', value: _profile.image?.name ?? 'Не выбран'),
           InfoLine(label: 'Статус', value: 'Сохранён · не запущен'),
         ]),
@@ -267,7 +307,8 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
     if (updatedName == null || updatedName.isEmpty) return;
     _profile = DeviceProfile(id: _profile.id, name: updatedName, family: _profile.family,
       androidVersion: _profile.androidVersion, apiLevel: _profile.apiLevel, model: _profile.model,
-      ramGb: _profile.ramGb, storageGb: _profile.storageGb, resolution: _profile.resolution,
+          ramGb: _profile.ramGb, ramAllocation: _profile.ramAllocation,
+      storageGb: _profile.storageGb, resolution: _profile.resolution,
       architecture: _profile.architecture, createdAt: _profile.createdAt, image: _profile.image);
     await widget.repository.update(_profile);
     if (mounted) setState(() {});
@@ -283,14 +324,39 @@ class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
   }
 }
 
-class RuntimeScreen extends StatelessWidget {
+class RuntimeScreen extends StatefulWidget {
   const RuntimeScreen({super.key, required this.profile, required this.host, required this.hostLoaded});
   final DeviceProfile profile; final HostCapabilities host; final bool hostLoaded;
 
   @override
+  State<RuntimeScreen> createState() => _RuntimeScreenState();
+}
+
+class _RuntimeScreenState extends State<RuntimeScreen> {
+  late HostCapabilities _host = widget.host;
+  late bool _hostLoaded = widget.hostLoaded;
+
+  @override
+  void initState() {
+    super.initState();
+    NativeBridge().getHostCapabilities().then((capabilities) {
+      if (!mounted) return;
+      setState(() { _host = capabilities; _hostLoaded = true; });
+    });
+  }
+
+  String get _ramEstimate {
+    if (widget.profile.ramAllocation == RamAllocation.manual) return widget.profile.ramSummary;
+    final recommendation = MemoryAdvisor.recommendedRamGb(_host);
+    return recommendation == null
+        ? 'Авто · недостаточно данных или свободной памяти'
+        : 'Авто · сейчас ориентир $recommendation GB';
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(leading: IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_rounded)),
-      title: Text(profile.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+      title: Text(widget.profile.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
     body: SafeArea(top: false, child: ListView(physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
       padding: const EdgeInsets.fromLTRB(21, 12, 21, 30), children: [
         Container(height: 340, decoration: BoxDecoration(color: const Color(0xFF131318), borderRadius: BorderRadius.circular(24),
@@ -315,17 +381,20 @@ class RuntimeScreen extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Почему запуск недоступен', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
-            Text(hostLoaded && host.virtualizationFramework
-              ? 'В прошивке обнаружен признак AVF (${host.device}), но это не даёт приложению API для загрузки произвольной гостевой ОС. Подходящий runtime для AndroBox ещё не интегрирован.'
+            Text(_hostLoaded && _host.virtualizationFramework
+              ? 'В прошивке обнаружен признак AVF (${_host.device}), но это не даёт приложению API для загрузки произвольной гостевой ОС. Подходящий runtime для AndroBox ещё не интегрирован.'
               : 'Установка файла образа сама по себе не создаёт рабочую VM. Нужны совместимые гипервизор, формат образа, гостевой загрузчик и поддержка со стороны прошивки.',
               style: const TextStyle(color: AppColors.muted, fontSize: 12, height: 1.5)),
           ])),
         const SizedBox(height: 13),
         InfoCard(children: [
-          InfoLine(label: 'Профиль', value: profile.name),
-          InfoLine(label: 'Система', value: profile.systemName),
+          InfoLine(label: 'Профиль', value: widget.profile.name),
+          InfoLine(label: 'Система', value: widget.profile.systemName),
           InfoLine(label: 'Состояние', value: 'Не запущена'),
-          InfoLine(label: 'Файл образа', value: profile.image?.name ?? 'Не выбран'),
+          InfoLine(label: 'Память гостя', value: _ramEstimate),
+          if (_host.totalMemoryMb > 0)
+            InfoLine(label: 'Сейчас свободно на телефоне', value: _formatMemory(_host.availableMemoryMb)),
+          InfoLine(label: 'Файл образа', value: widget.profile.image?.name ?? 'Не выбран'),
         ]),
         const SizedBox(height: 16),
         const _InformationCallout(text: 'Кнопки навигации, установка APK, снимки и метрики появятся только после появления настоящего backend виртуализации.'),
@@ -445,3 +514,47 @@ String _familyTitle(SystemFamily family) => switch (family) {
   SystemFamily.lineageOs => 'LineageOS',
   SystemFamily.custom => 'Своя сборка',
 };
+
+class _AutomaticRamAdvice extends StatelessWidget {
+  const _AutomaticRamAdvice({required this.host, required this.loaded});
+  final HostCapabilities host;
+  final bool loaded;
+
+  @override
+  Widget build(BuildContext context) {
+    final recommendation = MemoryAdvisor.recommendedRamGb(host);
+    final hasData = host.totalMemoryMb > 0;
+    final title = !hasData
+        ? loaded ? 'Не удалось определить свободную память' : 'Получаем данные устройства…'
+        : recommendation == null
+            ? 'Сейчас мало свободной памяти'
+            : 'Сейчас ориентир — $recommendation GB';
+    final detail = !hasData
+        ? 'Если данные недоступны, режим останется автоматическим и должен быть рассчитан повторно непосредственно перед запуском VM.'
+        : recommendation == null
+            ? 'Свободно около ${_formatMemory(host.availableMemoryMb)}. Сохраним автоматический режим, но безопасный объём пока не предложен.'
+            : 'Свободно около ${_formatMemory(host.availableMemoryMb)} из ${_formatMemory(host.totalMemoryMb)}. Оценка оставляет запас Android и ограничивает гостя долей RAM хоста.';
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.accentSurface.withOpacity(.6),
+        borderRadius: BorderRadius.circular(13),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.auto_awesome_rounded, color: AppColors.accent, size: 17),
+        const SizedBox(width: 9),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontSize: 12, color: AppColors.text, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(detail, style: const TextStyle(fontSize: 10, height: 1.45, color: Color(0xFFC4CEE9))),
+        ])),
+      ]),
+    );
+  }
+}
+
+String _formatMemory(int megabytes) {
+  if (megabytes <= 0) return '—';
+  if (megabytes < 1024) return '$megabytes MB';
+  return '${(megabytes / 1024).toStringAsFixed(1)} GB';
+}
