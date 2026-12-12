@@ -93,12 +93,17 @@ license text shipped with the exact QEMU source version.
 EOF
 
 COPYING_SOURCE="$(docker exec "$CONTAINER_NAME" sh -c \
-  'find /home/builder -type f -path "*/qemu-11.1.4/COPYING" -print -quit' 2>/dev/null)"
-if [[ -z "$COPYING_SOURCE" ]]; then
-  echo "Could not locate QEMU 11.1.4 COPYING in the pinned builder source cache." >&2
+  'find /home/builder -type f -path "*/qemu-11.1.4/COPYING" -print -quit' 2>/dev/null || true)"
+if [[ -n "$COPYING_SOURCE" ]]; then
+  docker exec "$CONTAINER_NAME" cat "$COPYING_SOURCE" > "$RUNTIME/COPYING.QEMU"
+elif [[ -f /usr/share/common-licenses/GPL-2 ]]; then
+  # Ubuntu runner's canonical GPL-2 text is a reliable fallback when the
+  # Termux builder removes its temporary source tree after packaging.
+  cp /usr/share/common-licenses/GPL-2 "$RUNTIME/COPYING.QEMU"
+else
+  echo "Could not provide the GPL-2 license text for the bundled QEMU runtime." >&2
   exit 1
 fi
-docker exec "$CONTAINER_NAME" cat "$COPYING_SOURCE" > "$RUNTIME/COPYING.QEMU"
 cat > "$RUNTIME/SOURCE.txt" <<'EOF'
 Component: QEMU 11.1.4, GPL-2.0
 QEMU source archive: https://download.qemu.org/qemu-11.1.4.tar.xz
