@@ -1,6 +1,6 @@
 name: andro_box
-description: A Flutter app.
-version: 1.0.0
+description: Локальный менеджер Android-профилей и системных образов.
+version: 0.1.0+1
 publish_to: none
 
 environment:
@@ -9,7 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
 
 flutter:
   uses-material-design: true

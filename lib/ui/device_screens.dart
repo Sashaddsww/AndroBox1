@@ -1,0 +1,447 @@
+import 'package:flutter/material.dart';
+
+import '../data/device_repository.dart';
+import '../data/native_bridge.dart';
+import '../domain/device_profile.dart';
+import 'components.dart';
+import 'app_theme.dart';
+
+class CreateDeviceScreen extends StatefulWidget {
+  const CreateDeviceScreen({super.key, required this.repository, required this.bridge});
+  final DeviceRepository repository;
+  final NativeBridge bridge;
+
+  @override
+  State<CreateDeviceScreen> createState() => _CreateDeviceScreenState();
+}
+
+class _CreateDeviceScreenState extends State<CreateDeviceScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _name = TextEditingController(text: 'Мой Android');
+  int _step = 0;
+  int _ram = 4;
+  int _storage = 32;
+  int _modelIndex = 0;
+  int _versionIndex = 1;
+  int _resolutionIndex = 1;
+  SystemFamily _family = SystemFamily.android;
+  String _architecture = 'ARM64';
+  SystemImage? _selectedImage;
+  bool _saving = false;
+
+  static const _models = ['Pixel 9', 'Pixel 8', 'Pixel Tablet', 'Своя конфигурация'];
+  static const _versions = [
+    ('16', 36), ('15', 35), ('14', 34), ('13', 33),
+  ];
+  static const _resolutions = ['720 × 1600', '1080 × 2400', '1440 × 3120', '1600 × 2560'];
+
+  @override
+  void dispose() { _name.dispose(); super.dispose(); }
+
+  Future<void> _importImage() async {
+    try {
+      final picked = await widget.bridge.pickSystemImage();
+      if (picked == null || !mounted) return;
+      final image = SystemImage(name: picked.name, uri: picked.uri, mimeType: picked.mimeType,
+        sizeBytes: picked.sizeBytes, addedAt: DateTime.now());
+      await widget.repository.addImage(image);
+      if (mounted) setState(() => _selectedImage = image);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(error.toString().replaceFirst('Bad state: ', ''))));
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) { setState(() => _step = 0); return; }
+    setState(() => _saving = true);
+    final version = _versions[_versionIndex];
+    final profile = DeviceProfile(
+      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      name: _name.text.trim(),
+      family: _family,
+      androidVersion: version.$1,
+      apiLevel: version.$2,
+      model: _models[_modelIndex],
+      ramGb: _ram,
+      storageGb: _storage,
+      resolution: _resolutions[_resolutionIndex],
+      architecture: _architecture,
+      createdAt: DateTime.now(),
+      image: _selectedImage,
+    );
+    await widget.repository.add(profile);
+    if (!mounted) return;
+    Navigator.of(context).pop(profile);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(leading: IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_rounded)),
+      title: const Text('Новый профиль', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+    body: SafeArea(top: false, child: Form(key: _formKey, child: Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(22, 4, 22, 18), child: _StepIndicator(step: _step)),
+      Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: _step == 0 ? _configurationForm() : _review())),
+      Container(padding: const EdgeInsets.fromLTRB(20, 12, 20, 14), decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.border)), color: AppColors.background),
+        child: Row(children: [
+          if (_step > 0) ...[
+            Expanded(child: OutlinedButton(onPressed: () => setState(() => _step = 0), child: const Text('Назад'))),
+            const SizedBox(width: 10),
+          ],
+          Expanded(flex: 2, child: FilledButton(
+            onPressed: _saving ? null : _step == 0 ? () {
+              if (_formKey.currentState!.validate()) setState(() => _step = 1);
+            } : _save,
+            child: Text(_saving ? 'Сохраняем…' : _step == 0 ? 'Проверить профиль' : 'Сохранить профиль'),
+          )),
+        ])),
+    ]))),
+  );
+
+  Widget _configurationForm() => ListView(
+    key: const ValueKey('configure'), physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+    padding: const EdgeInsets.fromLTRB(21, 2, 21, 24), children: [
+      const Eyebrow('ШАГ 1 ИЗ 2'), const SizedBox(height: 8),
+      const Text('Параметры устройства', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -.7)),
+      const SizedBox(height: 6),
+      const SupportingText('Это сохранённый профиль для будущего движка виртуализации — не запущенная система.'),
+      const SizedBox(height: 21),
+      _FieldGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const _FieldLabel('Название профиля'),
+        TextFormField(controller: _name, maxLength: 32, validator: (value) => value == null || value.trim().isEmpty ? 'Укажи название' : null,
+          decoration: const InputDecoration(hintText: 'Например, Pixel для тестов', counterText: '')),
+        const SizedBox(height: 16), const _FieldLabel('Модель устройства'),
+        Wrap(spacing: 8, children: List.generate(_models.length, (index) => ChoiceChip(
+          label: Text(_models[index]), selected: _modelIndex == index,
+          onSelected: (_) => setState(() => _modelIndex = index),
+        ))),
+      ])),
+      const SizedBox(height: 11),
+      _FieldGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const _FieldLabel('Семейство системы'),
+        _FamilyChoice(value: _family, onChanged: (value) => setState(() => _family = value)),
+        const SizedBox(height: 15), const _FieldLabel('Версия Android (профиль)'),
+        Wrap(spacing: 8, children: List.generate(_versions.length, (index) => ChoiceChip(
+          label: Text('Android ${_versions[index].$1}'), selected: _versionIndex == index,
+          onSelected: (_) => setState(() => _versionIndex = index),
+        ))),
+        const SizedBox(height: 13), const _FieldLabel('Системный образ'),
+        if (widget.repository.images.isEmpty && _selectedImage == null)
+          _ImageSelectRow(label: 'Добавить файл Android / LineageOS', onTap: _importImage)
+        else DropdownButtonFormField<SystemImage?>(
+          value: _selectedImage,
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.insert_drive_file_outlined)),
+          hint: const Text('Без системного образа'),
+          items: [const DropdownMenuItem<SystemImage?>(value: null, child: Text('Без образа')),
+            ...widget.repository.images.map((image) => DropdownMenuItem<SystemImage?>(value: image,
+              child: Text(image.name, maxLines: 1, overflow: TextOverflow.ellipsis)))],
+          onChanged: (image) => setState(() => _selectedImage = image),
+        ),
+        const SizedBox(height: 8),
+        if (widget.repository.images.isNotEmpty || _selectedImage != null)
+          TextButton.icon(onPressed: _importImage, icon: const Icon(Icons.add_rounded, size: 17), label: const Text('Добавить другой файл')),
+        const Text('Выбранный файл не проверяется и не загружается как ОС.', style: TextStyle(fontSize: 11, color: AppColors.faint)),
+      ])),
+      const SizedBox(height: 11),
+      _FieldGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _SliderField(title: 'Оперативная память', value: _ram, min: 2, max: 12, unit: 'GB',
+          onChanged: (value) => setState(() => _ram = value)),
+        const Divider(height: 24),
+        _SliderField(title: 'Виртуальное хранилище', value: _storage, min: 16, max: 128, divisions: 7, unit: 'GB',
+          onChanged: (value) => setState(() => _storage = value)),
+        const SizedBox(height: 14), const _FieldLabel('Разрешение профиля'),
+        DropdownButtonFormField<int>(value: _resolutionIndex, decoration: const InputDecoration(prefixIcon: Icon(Icons.aspect_ratio_rounded)),
+          items: List.generate(_resolutions.length, (index) => DropdownMenuItem(value: index, child: Text(_resolutions[index]))),
+          onChanged: (index) => setState(() => _resolutionIndex = index ?? 1)),
+        const SizedBox(height: 15), const _FieldLabel('Архитектура гостя'),
+        Wrap(spacing: 8, children: ['ARM64', 'x86_64'].map((arch) => ChoiceChip(label: Text(arch), selected: _architecture == arch,
+          onSelected: (_) => setState(() => _architecture = arch))).toList()),
+      ])),
+      const SizedBox(height: 12),
+      const _InformationCallout(text: 'Параметры — только метаданные профиля. Приложение ещё не выделяет гостю RAM и не создаёт виртуальный диск.'),
+    ],
+  );
+
+  Widget _review() {
+    final version = _versions[_versionIndex];
+    return ListView(key: const ValueKey('review'), physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      padding: const EdgeInsets.fromLTRB(21, 2, 21, 24), children: [
+        const Eyebrow('ШАГ 2 ИЗ 2'), const SizedBox(height: 8),
+        const Text('Проверь профиль', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -.7)),
+        const SizedBox(height: 6), const SupportingText('Сохраним настройки на устройстве. Их можно будет изменить позже.'),
+        const SizedBox(height: 20),
+        Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
+          gradient: const LinearGradient(colors: [Color(0xFF22283A), AppColors.surface]),
+          borderRadius: BorderRadius.circular(19), border: Border.all(color: const Color(0xFF343B4D))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.phone_android_rounded, color: AppColors.accent, size: 23), const SizedBox(height: 15),
+            Text(_name.text.trim(), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 5), Text('${_familyTitle(_family)} · Android ${version.$1} · API ${version.$2}',
+              style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          ])),
+        const SizedBox(height: 17),
+        InfoCard(children: [
+          InfoLine(label: 'Модель', value: _models[_modelIndex]),
+          InfoLine(label: 'Оперативная память', value: '$_ram GB'),
+          InfoLine(label: 'Хранилище', value: '$_storage GB'),
+          InfoLine(label: 'Разрешение', value: _resolutions[_resolutionIndex]),
+          InfoLine(label: 'Архитектура гостя', value: _architecture),
+          InfoLine(label: 'Системный образ', value: _selectedImage?.name ?? 'Не выбран'),
+        ]),
+        const SizedBox(height: 14),
+        const _InformationCallout(text: 'Сохранение профиля не запускает Android. В текущей версии эмуляционный движок отсутствует.'),
+      ]);
+  }
+}
+
+class DeviceDetailScreen extends StatefulWidget {
+  const DeviceDetailScreen({super.key, required this.profile, required this.repository, required this.host, required this.hostLoaded});
+  final DeviceProfile profile; final DeviceRepository repository; final HostCapabilities host; final bool hostLoaded;
+  @override
+  State<DeviceDetailScreen> createState() => _DeviceDetailScreenState();
+}
+
+class _DeviceDetailScreenState extends State<DeviceDetailScreen> {
+  late DeviceProfile _profile = widget.profile;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(leading: IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_rounded)),
+      title: const Text('Профиль устройства', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+      actions: [PopupMenuButton<String>(onSelected: (value) {
+        if (value == 'rename') _rename();
+        if (value == 'delete') _delete();
+      }, itemBuilder: (_) => const [PopupMenuItem(value: 'rename', child: Text('Переименовать')),
+        PopupMenuItem(value: 'delete', child: Text('Удалить профиль'))])]),
+    body: SafeArea(top: false, child: ListView(physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      padding: const EdgeInsets.fromLTRB(21, 8, 21, 28), children: [
+        Container(padding: const EdgeInsets.all(18), decoration: BoxDecoration(
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0xFF242A3D), AppColors.surface]), borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFF363D4D))),
+          child: Row(children: [
+            Container(width: 59, height: 75, decoration: BoxDecoration(color: AppColors.surfaceRaised, borderRadius: BorderRadius.circular(17)),
+              child: const Icon(Icons.phone_android_rounded, color: Color(0xFFD6DAE8), size: 32)),
+            const SizedBox(width: 15), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('НАСТРОЕННЫЙ ПРОФИЛЬ', style: TextStyle(color: AppColors.faint, fontSize: 9, letterSpacing: 1)),
+              const SizedBox(height: 7), Text(_profile.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4), Text('${_profile.systemName} · API ${_profile.apiLevel}', style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+              const SizedBox(height: 10), const _NotRunningTag(),
+            ])),
+          ])),
+        const SizedBox(height: 13),
+        FilledButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => RuntimeScreen(
+          profile: _profile, host: widget.host, hostLoaded: widget.hostLoaded))),
+          icon: const Icon(Icons.play_arrow_rounded), label: const Text('Проверить доступность запуска')),
+        const SizedBox(height: 23), const _SectionLabel('КОНФИГУРАЦИЯ'),
+        const SizedBox(height: 10),
+        InfoCard(children: [
+          InfoLine(label: 'Модель', value: _profile.model),
+          InfoLine(label: 'Операционная система', value: _profile.systemName),
+          InfoLine(label: 'API Level', value: '${_profile.apiLevel}'),
+          InfoLine(label: 'Разрешение профиля', value: _profile.resolution),
+          InfoLine(label: 'Архитектура гостя', value: _profile.architecture),
+          InfoLine(label: 'Память профиля', value: '${_profile.ramGb} GB RAM · ${_profile.storageGb} GB'),
+          InfoLine(label: 'Системный образ', value: _profile.image?.name ?? 'Не выбран'),
+          InfoLine(label: 'Статус', value: 'Сохранён · не запущен'),
+        ]),
+        const SizedBox(height: 19),
+        const _InformationCallout(text: 'На сегодня профиль хранит параметры и ссылку на образ. Он не является виртуальным устройством и не содержит снимков работающей ОС.'),
+        const SizedBox(height: 18),
+        OutlinedButton.icon(onPressed: _rename, icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Переименовать профиль')),
+        const SizedBox(height: 8),
+        OutlineAction(label: 'Удалить профиль', icon: Icons.delete_outline_rounded, danger: true, onPressed: _delete),
+      ])),
+  );
+
+  Future<void> _rename() async {
+    final controller = TextEditingController(text: _profile.name);
+    final updatedName = await showDialog<String>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Название профиля'),
+      content: TextField(controller: controller, autofocus: true, maxLength: 32),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Отмена')),
+        FilledButton(onPressed: () => Navigator.pop(context, controller.text.trim()), child: const Text('Сохранить'))],
+    ));
+    controller.dispose();
+    if (updatedName == null || updatedName.isEmpty) return;
+    _profile = DeviceProfile(id: _profile.id, name: updatedName, family: _profile.family,
+      androidVersion: _profile.androidVersion, apiLevel: _profile.apiLevel, model: _profile.model,
+      ramGb: _profile.ramGb, storageGb: _profile.storageGb, resolution: _profile.resolution,
+      architecture: _profile.architecture, createdAt: _profile.createdAt, image: _profile.image);
+    await widget.repository.update(_profile);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _delete() async {
+    final yes = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: const Text('Удалить профиль?'), content: Text('«${_profile.name}» будет удалён из AndroBox.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Отмена')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Удалить'))],
+    ));
+    if (yes == true && mounted) { await widget.repository.remove(_profile.id); if (mounted) Navigator.pop(context); }
+  }
+}
+
+class RuntimeScreen extends StatelessWidget {
+  const RuntimeScreen({super.key, required this.profile, required this.host, required this.hostLoaded});
+  final DeviceProfile profile; final HostCapabilities host; final bool hostLoaded;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(leading: IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_rounded)),
+      title: Text(profile.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+    body: SafeArea(top: false, child: ListView(physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      padding: const EdgeInsets.fromLTRB(21, 12, 21, 30), children: [
+        Container(height: 340, decoration: BoxDecoration(color: const Color(0xFF131318), borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppColors.border)), child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Container(width: 90, height: 145, decoration: BoxDecoration(color: AppColors.surfaceRaised, borderRadius: BorderRadius.circular(23),
+              border: Border.all(color: const Color(0xFF565661), width: 2)),
+              child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(Icons.power_settings_new_rounded, color: AppColors.faint, size: 27), SizedBox(height: 13),
+                Text('NO SIGNAL', style: TextStyle(color: AppColors.faint, fontSize: 8, letterSpacing: 1.2)),
+              ])),
+            const SizedBox(height: 20), const _NotRunningTag(),
+            const SizedBox(height: 11), const Text('Гостевой экран недоступен', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+          ])),
+        const SizedBox(height: 21),
+        const Eyebrow('СРЕДА ВЫПОЛНЕНИЯ'), const SizedBox(height: 8),
+        const Text('Эмуляционный движок не подключён', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -.5)),
+        const SizedBox(height: 8),
+        const SupportingText('AndroBox не будет показывать вымышленный экран системы. Профиль настроен, но виртуальная машина не создана и Android не загружен.'),
+        const SizedBox(height: 19),
+        Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: AppColors.surface,
+          borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Почему запуск недоступен', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text(hostLoaded && host.virtualizationFramework
+              ? 'В прошивке обнаружен признак AVF (${host.device}), но это не даёт приложению API для загрузки произвольной гостевой ОС. Подходящий runtime для AndroBox ещё не интегрирован.'
+              : 'Установка файла образа сама по себе не создаёт рабочую VM. Нужны совместимые гипервизор, формат образа, гостевой загрузчик и поддержка со стороны прошивки.',
+              style: const TextStyle(color: AppColors.muted, fontSize: 12, height: 1.5)),
+          ])),
+        const SizedBox(height: 13),
+        InfoCard(children: [
+          InfoLine(label: 'Профиль', value: profile.name),
+          InfoLine(label: 'Система', value: profile.systemName),
+          InfoLine(label: 'Состояние', value: 'Не запущена'),
+          InfoLine(label: 'Файл образа', value: profile.image?.name ?? 'Не выбран'),
+        ]),
+        const SizedBox(height: 16),
+        const _InformationCallout(text: 'Кнопки навигации, установка APK, снимки и метрики появятся только после появления настоящего backend виртуализации.'),
+      ])),
+  );
+}
+
+class _StepIndicator extends StatelessWidget {
+  const _StepIndicator({required this.step}); final int step;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+    Expanded(child: Container(height: 3, decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(3)))),
+    const SizedBox(width: 6),
+    Expanded(child: Container(height: 3, decoration: BoxDecoration(color: step == 1 ? AppColors.accent : AppColors.border, borderRadius: BorderRadius.circular(3)))),
+    const SizedBox(width: 11), Text('${step + 1} / 2', style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+  ]);
+}
+
+class _FieldGroup extends StatelessWidget {
+  const _FieldGroup({required this.child}); final Widget child;
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(15),
+    decoration: BoxDecoration(color: AppColors.surface, border: Border.all(color: AppColors.border), borderRadius: BorderRadius.circular(17)), child: child);
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.label); final String label;
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.only(bottom: 8),
+    child: Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w500)));
+}
+
+class _FamilyChoice extends StatelessWidget {
+  const _FamilyChoice({required this.value, required this.onChanged});
+  final SystemFamily value; final ValueChanged<SystemFamily> onChanged;
+  @override
+  Widget build(BuildContext context) => Column(children: [
+    _FamilyOption(value: SystemFamily.android, group: value, title: 'Android', description: 'Профиль стандартной системы', icon: Icons.android_rounded, onChanged: onChanged),
+    const SizedBox(height: 7),
+    _FamilyOption(value: SystemFamily.lineageOs, group: value, title: 'LineageOS', description: 'Собственная сборка / ROM', icon: Icons.all_inclusive_rounded, onChanged: onChanged),
+    const SizedBox(height: 7),
+    _FamilyOption(value: SystemFamily.custom, group: value, title: 'Другая сборка', description: 'Укажи совместимый образ отдельно', icon: Icons.tune_rounded, onChanged: onChanged),
+  ]);
+}
+
+class _FamilyOption extends StatelessWidget {
+  const _FamilyOption({required this.value, required this.group, required this.title, required this.description, required this.icon, required this.onChanged});
+  final SystemFamily value; final SystemFamily group; final String title; final String description; final IconData icon; final ValueChanged<SystemFamily> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final selected = value == group;
+    return InkWell(onTap: () => onChanged(value), borderRadius: BorderRadius.circular(13),
+      child: AnimatedContainer(duration: const Duration(milliseconds: 150), padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(color: selected ? AppColors.accentSurface : AppColors.surfaceRaised,
+          border: Border.all(color: selected ? AppColors.accent.withOpacity(.55) : AppColors.border), borderRadius: BorderRadius.circular(13)),
+        child: Row(children: [Icon(icon, size: 18, color: selected ? AppColors.accent : AppColors.muted), const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 3), Text(description, style: const TextStyle(color: AppColors.muted, fontSize: 10)),
+          ])), Icon(selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+            size: 18, color: selected ? AppColors.accent : AppColors.faint)])),
+    );
+  }
+}
+
+class _ImageSelectRow extends StatelessWidget {
+  const _ImageSelectRow({required this.label, required this.onTap}); final String label; final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(onPressed: onTap, icon: const Icon(Icons.add_to_photos_outlined, size: 18),
+    label: Text(label), style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, minimumSize: const Size.fromHeight(48),
+      foregroundColor: AppColors.text, side: const BorderSide(color: AppColors.border), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))));
+}
+
+class _SliderField extends StatelessWidget {
+  const _SliderField({required this.title, required this.value, required this.min, required this.max, required this.unit, required this.onChanged, this.divisions});
+  final String title; final int value; final int min; final int max; final String unit; final ValueChanged<int> onChanged; final int? divisions;
+  @override
+  Widget build(BuildContext context) => Column(children: [
+    Row(children: [Expanded(child: _FieldLabel(title)), Text('$value $unit', style: const TextStyle(color: AppColors.text, fontWeight: FontWeight.w600, fontSize: 12))]),
+    Slider(value: value.toDouble(), min: min.toDouble(), max: max.toDouble(), divisions: divisions ?? max - min,
+      onChanged: (value) => onChanged(value.round())),
+    Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('$min $unit', style: const TextStyle(color: AppColors.faint, fontSize: 10)),
+      Text('$max $unit', style: const TextStyle(color: AppColors.faint, fontSize: 10))]),
+  ]);
+}
+
+class _InformationCallout extends StatelessWidget {
+  const _InformationCallout({required this.text}); final String text;
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.all(13),
+    decoration: BoxDecoration(color: AppColors.accentSurface.withOpacity(.55), borderRadius: BorderRadius.circular(14)),
+    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Icon(Icons.info_outline_rounded, color: AppColors.accent, size: 16), const SizedBox(width: 9),
+      Expanded(child: Text(text, style: const TextStyle(color: Color(0xFFC4CEE9), fontSize: 11, height: 1.5))),
+    ]));
+}
+
+class _NotRunningTag extends StatelessWidget {
+  const _NotRunningTag();
+  @override
+  Widget build(BuildContext context) => Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    decoration: BoxDecoration(color: AppColors.amber.withOpacity(.10), borderRadius: BorderRadius.circular(9)),
+    child: const Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(Icons.circle, size: 6, color: AppColors.amber), SizedBox(width: 6),
+      Text('Не запущено', style: TextStyle(color: AppColors.amber, fontSize: 10)),
+    ]));
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.value); final String value;
+  @override
+  Widget build(BuildContext context) => Text(value, style: const TextStyle(color: AppColors.faint, fontSize: 10, letterSpacing: 1.1, fontWeight: FontWeight.w600));
+}
+
+String _familyTitle(SystemFamily family) => switch (family) {
+  SystemFamily.android => 'Android',
+  SystemFamily.lineageOs => 'LineageOS',
+  SystemFamily.custom => 'Своя сборка',
+};
