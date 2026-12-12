@@ -2,7 +2,31 @@ name: Android APK
 
 on:
   push:
+    paths:
+      - '.github/workflows/**'
+      - 'android/**'
+      - 'assets/**'
+      - 'ci/**'
+      - 'lib/**'
+      - 'test/**'
+      - 'tool/bootstrap_android.sh'
+      - 'tool/build_qemu_android_prototype.sh'
+      - 'tool/package_qemu_android_runtime.sh'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
   pull_request:
+    paths:
+      - '.github/workflows/**'
+      - 'android/**'
+      - 'assets/**'
+      - 'ci/**'
+      - 'lib/**'
+      - 'test/**'
+      - 'tool/bootstrap_android.sh'
+      - 'tool/build_qemu_android_prototype.sh'
+      - 'tool/package_qemu_android_runtime.sh'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
   workflow_dispatch:
 
 permissions:

@@ -19,7 +19,7 @@
 - [x] Выбор версий Android 7.0–16 в метаданных профиля.
 - [ ] Разделить «версия профиля», «образ проверен» и «гость запущен» в модели состояния; запретить ложный статус запуска.
 
-### 1. Проверка runtime для Android ARM64 — начальная интеграция выполнена, smoke-test устройства ожидается
+### 1. Проверка runtime для Android ARM64 — интеграция APK CI выполнена, smoke-test устройства ожидается
 
 - [x] Зафиксировать QEMU 11.1.4, Termux recipe revision, динамические зависимости и license/source references; бинарники runtime остаются CI-артефактом, а не Git-файлами.
 - [x] Собрать headless `qemu-system-aarch64` для ARM64 Android в GitHub Actions и подготовить runtime ZIP с manifest и SHA-256.
@@ -70,5 +70,5 @@
 - [x] QEMU package и runtime bundle CI собраны/загружены в [run 48989860279](https://github.com/Sashaddsww/AndroBox/actions/runs/48989860279); runtime ZIP artifact `qemu-android-arm64-prototype` размером 25,975,249 bytes. Это build+package evidence, не Android execution evidence.
 - [x] APK workflow вызывает runtime workflow, скачивает bundle и встраивает его как asset; локальные бинарные runtime assets исключены из Git.
 - [x] Реализованы нативная распаковка и ограниченная smoke-проверка QEMU `--version`; UI сообщает готовность движка отдельно от гостя.
-- [ ] После изменения APK CI эта сквозная сборка ещё должна завершиться успешно; проверка в GitHub Actions ожидается.
+- [x] Сквозной APK CI прошёл: [run 48996750332](https://github.com/Sashaddsww/AndroBox/actions/runs/48996750332) успешно собрал runtime bundle, запустил Flutter tests, собрал release APK и загрузил `androbox-release-apk` artifact.
 - [ ] Запуск QEMU на телефоне, `-machine help`, TCG capability и гостевой Android boot остаются неподтверждёнными. Следующий основной шаг — выполнить engine smoke-test на реальном ARM64 устройстве, затем определить и проверить воспроизводимый bootable guest.
