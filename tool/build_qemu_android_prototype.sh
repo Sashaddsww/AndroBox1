@@ -59,8 +59,11 @@ fi
 
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR/package-root"
-cp "$PACKAGE" "$OUT_DIR/"
-PACKAGE_COPY="$OUT_DIR/$(basename "$PACKAGE")"
+# Artifact upload rejects the Debian epoch separator ':' in dpkg filenames.
+# Rename the copy only; package metadata and its checksum remain intact.
+PACKAGE_NAME="$(basename "$PACKAGE" | tr ':' '_')"
+cp "$PACKAGE" "$OUT_DIR/$PACKAGE_NAME"
+PACKAGE_COPY="$OUT_DIR/$PACKAGE_NAME"
 dpkg-deb --extract "$PACKAGE_COPY" "$OUT_DIR/package-root"
 BINARY="$(find "$OUT_DIR/package-root" -type f -name qemu-system-aarch64 -print -quit)"
 if [[ -z "$BINARY" ]]; then
