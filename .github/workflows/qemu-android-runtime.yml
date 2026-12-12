@@ -38,12 +38,17 @@ jobs:
       - name: Build QEMU and inspect Android ELF package
         run: bash tool/build_qemu_android_prototype.sh build/termux-packages build/qemu-android-prototype package
 
-      - name: Upload prototype package and inspection manifest
+      - name: Bundle Android/Bionic runtime dependencies
+        run: bash tool/package_qemu_android_runtime.sh build/qemu-android-prototype
+
+      - name: Upload QEMU package, runtime bundle, and manifests
         uses: actions/upload-artifact@v4
         with:
           name: qemu-android-arm64-prototype
           path: |
             build/qemu-android-prototype/*.deb
             build/qemu-android-prototype/manifest.txt
+            build/qemu-android-prototype/qemu-android-arm64-runtime.zip
+            build/qemu-android-prototype/runtime-manifest.txt
           if-no-files-found: error
           retention-days: 14
