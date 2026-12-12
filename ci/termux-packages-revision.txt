@@ -1,0 +1,2 @@
+# Reviewed Termux package recipe revision for the QEMU Android ARM64 prototype.
+6204623c62367a5a8056e9b2584c2836f940d94e

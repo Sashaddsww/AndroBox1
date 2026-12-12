@@ -1,0 +1,41 @@
+name: Build Android ARM64 QEMU prototype
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/qemu-android-runtime.yml'
+      - 'ci/termux-packages-revision.txt'
+      - 'tool/build_qemu_android_prototype.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  build-qemu:
+    name: Build and inspect Android/Bionic QEMU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out AndroBox
+        uses: actions/checkout@v4
+
+      - name: Check out pinned Termux QEMU build recipe
+        uses: actions/checkout@v4
+        with:
+          repository: termux/termux-packages
+          ref: 6204623c62367a5a8056e9b2584c2836f940d94e
+          path: build/termux-packages
+
+      - name: Build QEMU and inspect Android ELF package
+        run: bash tool/build_qemu_android_prototype.sh build/termux-packages build/qemu-android-prototype
+
+      - name: Upload prototype package and inspection manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-android-arm64-prototype
+          path: |
+            build/qemu-android-prototype/*.deb
+            build/qemu-android-prototype/manifest.txt
+          if-no-files-found: error
+          retention-days: 14

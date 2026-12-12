@@ -66,5 +66,5 @@
 
 - Этап 0: профили и импорт сделаны частично; гостевого runtime ещё нет.
 - Архитектурное направление этапа 1 выбрано: QEMU TCG, ARM64, headless, без обязательного AVF.
-- Следующее изменение должно быть runtime build/proof-of-execution для Android ABI, а не очередной экран управления профилем.
-- Для завершения приёмки требуется Android device/emulator smoke test. Обычный GitHub Actions APK build сам по себе этот критерий не закрывает.
+- Добавлен reproducible-build prototype: `.github/workflows/qemu-android-runtime.yml` собирает QEMU через закреплённый Termux recipe revision и проверяет ARM64 ELF/Bionic linker; запуск бинарника на Android ещё не выполнен.
+- Следующий подшаг: дождаться build workflow, исправить сборку/упаковку по его фактическому результату, затем проверить реальное выполнение на Android ABI. APK build сам по себе этот критерий не закрывает.
