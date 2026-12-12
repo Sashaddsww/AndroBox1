@@ -28,7 +28,9 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -154,31 +156,77 @@ public class MainActivity extends FlutterActivity {
                 return runtimeUnavailable("Бинарный файл QEMU из APK не является ARM64 ELF.");
             }
 
-            File outputFile = new File(getCacheDir(), "qemu-runtime-probe.txt");
-            ProcessBuilder builder = new ProcessBuilder(qemu.getAbsolutePath(), "--version");
-            builder.directory(getFilesDir());
-            builder.redirectErrorStream(true);
-            builder.redirectOutput(outputFile);
-            builder.environment().put("LD_LIBRARY_PATH", libraryDirectory.getAbsolutePath());
-            builder.environment().put("HOME", getFilesDir().getAbsolutePath());
-            Process process = builder.start();
-            if (!process.waitFor(10, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return runtimeUnavailable("Проверка QEMU превысила 10 секунд и была остановлена.");
+            String output;
+            String machineHelp = "";
+            String acceleratorHelp = "";
+            try {
+                output = runQemuProbeCommand(qemu, libraryDirectory, "--version");
+                if (!output.contains("QEMU")) {
+                    return runtimeUnavailable("QEMU не вернул ожидаемую версию: " + shortMessage(output));
+                }
+            } catch (Exception error) {
+                return runtimeUnavailable("QEMU не смог запуститься: " + shortMessage(error.getMessage()));
             }
-            String output = new String(Files.readAllBytes(outputFile.toPath()), StandardCharsets.UTF_8).trim();
-            // Never keep potentially large or stale process output in the cache.
-            outputFile.delete();
-            if (process.exitValue() != 0 || !output.contains("QEMU")) {
-                return runtimeUnavailable("QEMU не смог запуститься: " + shortMessage(output));
+
+            String machineError = "";
+            String acceleratorError = "";
+            try {
+                machineHelp = runQemuProbeCommand(qemu, libraryDirectory, "-machine", "help");
+            } catch (Exception error) {
+                machineError = shortMessage(error.getMessage());
             }
+            try {
+                acceleratorHelp = runQemuProbeCommand(qemu, libraryDirectory, "-accel", "help");
+            } catch (Exception error) {
+                acceleratorError = shortMessage(error.getMessage());
+            }
+
+            boolean hasVirtMachine = machineHelp.matches("(?s).*(?m)^\\s*virt(?:-[^\\s]+)?(?:\\s|$).*");
+            boolean hasTcg = acceleratorHelp.toLowerCase(Locale.ROOT).contains("tcg");
             status.put("available", true);
             status.put("version", output.split("\\n", 2)[0]);
-            status.put("message", "Движок запускается; гостевая ОС ещё не загружена.");
+            status.put("virtMachine", hasVirtMachine);
+            status.put("tcg", hasTcg);
+            String machineStatus = machineError.isEmpty()
+                    ? (hasVirtMachine ? "virt доступна" : "машина virt не найдена")
+                    : "список машин: " + machineError;
+            String acceleratorStatus = acceleratorError.isEmpty()
+                    ? (hasTcg ? "TCG доступен" : "TCG не найден")
+                    : "список ускорителей: " + acceleratorError;
+            status.put("message", "QEMU запускается; " + machineStatus + "; " + acceleratorStatus
+                    + ". Гостевая ОС ещё не загружена.");
             return status;
         } catch (Exception error) {
             return runtimeUnavailable(error.getMessage() == null
                     ? "Не удалось проверить Android runtime QEMU." : error.getMessage());
+        }
+    }
+
+    private String runQemuProbeCommand(File qemu, File libraryDirectory, String... arguments)
+            throws Exception {
+        File outputFile = new File(getCacheDir(), "qemu-probe-" + UUID.randomUUID() + ".txt");
+        List<String> command = new ArrayList<>();
+        command.add(qemu.getAbsolutePath());
+        for (String argument : arguments) command.add(argument);
+        ProcessBuilder builder = new ProcessBuilder(command);
+        builder.directory(getFilesDir());
+        builder.redirectErrorStream(true);
+        builder.redirectOutput(outputFile);
+        builder.environment().put("LD_LIBRARY_PATH", libraryDirectory.getAbsolutePath());
+        builder.environment().put("HOME", getFilesDir().getAbsolutePath());
+        try {
+            Process process = builder.start();
+            if (!process.waitFor(10, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                throw new IllegalStateException("QEMU probe timed out after 10 seconds.");
+            }
+            String output = new String(Files.readAllBytes(outputFile.toPath()), StandardCharsets.UTF_8).trim();
+            if (process.exitValue() != 0) {
+                throw new IllegalStateException("exit code " + process.exitValue() + ": " + shortMessage(output));
+            }
+            return output;
+        } finally {
+            outputFile.delete();
         }
     }
 

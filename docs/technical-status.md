@@ -12,7 +12,7 @@
 - Признак AVF отображается как информация о прошивке, а не как доказательство возможности запускать гостевые ОС.
 - GitHub Actions выполняет тесты Flutter, собирает release APK с runtime asset и прикладывает его к запуску workflow как artifact. Сквозная сборка прошла в [run 48996750332](https://github.com/Sashaddsww/AndroBox/actions/runs/48996750332); APK build не проверяет исполнение бинарного файла на Android-устройстве.
 - GitHub Actions собирает ARM64/Bionic QEMU из закреплённого Termux recipe, собирает runtime ZIP с транзитивными `.so`-зависимостями и включает его в release APK отдельным CI-артефактом, не сохраняя бинарники в Git.
-- Android bridge распаковывает runtime-зависимости в приватный каталог с лимитами и проверками ZIP-путей/SHA-256/ARM64 ELF. После отчёта о `EACCES` при запуске из `files/` QEMU помещается в Android `nativeLibraryDir` как ABI-matched native payload; APK настроен на извлечение JNI libs. CI проверил, что бинарный файл попал в APK без изменений (SHA-256); smoke-запуск `--version` ещё требует повторной проверки на Poco X8 Pro.
+- На Poco X8 Pro подтверждён запуск QEMU 11.1.4 (`--version`). Runtime-зависимости устанавливаются в приватное хранилище с лимитами и проверками ZIP-путей/SHA-256/ARM64 ELF; QEMU executable запускается из `nativeLibraryDir`, поскольку Android запрещал `execve` из `files/`. CI проверил сохранение бинарного файла в APK без изменения SHA-256. Расширенная capability-проверка `virt`/TCG добавлена, её ответ на телефоне ещё ожидается.
 
 ## Чего приложение пока не делает
 

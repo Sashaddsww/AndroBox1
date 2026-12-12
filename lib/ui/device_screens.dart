@@ -415,7 +415,7 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
           InfoLine(label: 'Файл образа', value: widget.profile.image?.name ?? 'Не выбран'),
         ]),
         const SizedBox(height: 16),
-        const _InformationCallout(text: 'Сейчас APK автоматически устанавливает и проверяет QEMU (--version). Создание VM, запуск Android, ввод, установка APK и снимки ещё не подключены.'),
+        const _InformationCallout(text: 'APK проверяет QEMU, список машин и наличие TCG. Это не создаёт VM: загрузка Android, экран гостя, ввод, установка APK и снимки ещё не подключены.'),
       ])),
   );
 }

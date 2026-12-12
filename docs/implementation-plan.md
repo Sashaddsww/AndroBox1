@@ -19,13 +19,14 @@
 - [x] Выбор версий Android 7.0–16 в метаданных профиля.
 - [ ] Разделить «версия профиля», «образ проверен» и «гость запущен» в модели состояния; запретить ложный статус запуска.
 
-### 1. Проверка runtime для Android ARM64 — интеграция APK CI выполнена, smoke-test устройства ожидается
+### 1. Проверка runtime для Android ARM64 — базовый запуск подтверждён, расширенный smoke-test ожидается
 
 - [x] Зафиксировать QEMU 11.1.4, Termux recipe revision, динамические зависимости и license/source references; бинарники runtime остаются CI-артефактом, а не Git-файлами.
 - [x] Собрать headless `qemu-system-aarch64` для ARM64 Android в GitHub Actions и подготовить runtime ZIP с manifest и SHA-256.
 - [x] Связать reusable workflow с APK CI; APK включает runtime asset и QEMU executable как ABI-matched JNI payload, извлекаемый в Android `nativeLibraryDir` (путь запуска обновлён после подтверждённого `EACCES` из `files/`). Зависимости распаковываются в приватный каталог, SHA-256 и ARM64 ELF проверяются до ограниченного `--version`.
-- [ ] Проверить `-machine help`, наличие TCG и чистое завершение на Android instrumentation device/emulator; проверить совместимость runtime bundle и размеры release APK.
-- **Приёмка этапа остаётся незакрытой:** пользователь сообщил `error=13, Permission denied` при попытке execve из `/data/user/0/.../files`. Запускаемый ELF перенесён в извлекаемую `nativeLibraryDir`; новый APK успешно собран, а CI проверил присутствие файла в APK и неизменность SHA-256 в [run 49009826592](https://github.com/Sashaddsww/AndroBox/actions/runs/49009826592). Ожидается установка/проверка `--version` на Poco X8 Pro; успешный CI не подтверждает выполнение на устройстве.
+- [x] Пользователь подтвердил на Poco X8 Pro реальный запуск QEMU 11.1.4 (`--version`); ошибка `error=13` при запуске из `files/` устранена переносом ELF в извлекаемую `nativeLibraryDir`. CI проверил присутствие файла в APK и сохранение SHA-256 в [run 49009826592](https://github.com/Sashaddsww/AndroBox/actions/runs/49009826592).
+- [ ] Проверить на устройстве `-machine help`, наличие TCG и чистое завершение; новый APK автоматически выполнит первые две capability-проверки. Полный guest boot не доказан.
+- **Приёмка этапа частично закрыта:** сам ARM64 QEMU теперь запускается в APK на Poco X8 Pro; подтверждена лишь версия движка. TCG/`virt` machine и bootable guest ещё требуют проверки.
 
 ### 2. Первый настоящий Android boot — не начат
 
