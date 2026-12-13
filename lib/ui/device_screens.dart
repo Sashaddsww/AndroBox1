@@ -341,16 +341,23 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
   late HostCapabilities _host = widget.host;
   late bool _hostLoaded = widget.hostLoaded;
   late Future<Map<String, Object?>> _qemuProbe;
+  late Future<Map<String, Object?>> _stagingInfo;
+  final NativeBridge _bridge = NativeBridge();
 
   @override
   void initState() {
     super.initState();
-    final bridge = NativeBridge();
+    final bridge = _bridge;
     _qemuProbe = bridge.probeQemuRuntime();
+    _stagingInfo = bridge.getCuttlefishStagingInfo();
     bridge.getHostCapabilities().then((capabilities) {
       if (!mounted) return;
       setState(() { _host = capabilities; _hostLoaded = true; });
     });
+  }
+
+  void _refreshCuttlefishFiles() {
+    setState(() { _stagingInfo = _bridge.getCuttlefishStagingInfo(); });
   }
 
   String get _ramEstimate {
@@ -393,6 +400,63 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
             message: snapshot.data?['message'] as String? ?? '',
           ),
         ),
+        const SizedBox(height: 12),
+        FutureBuilder<Map<String, Object?>>(
+          future: _stagingInfo,
+          builder: (context, snapshot) {
+            final info = snapshot.data ?? const <String, Object?>{};
+            final available = info['available'] == true;
+            final directory = info['directory'] as String? ?? '';
+            final imagePresent = info['imagePresent'] == true;
+            final hostPresent = info['hostPresent'] == true;
+            return Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  const Expanded(child: Text('Файлы Cuttlefish',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+                  IconButton(
+                    tooltip: 'Обновить список файлов',
+                    onPressed: _refreshCuttlefishFiles,
+                    icon: const Icon(Icons.refresh_rounded, size: 19),
+                  ),
+                ]),
+                if (snapshot.connectionState != ConnectionState.done)
+                  const LinearProgressIndicator(minHeight: 2)
+                else if (!available)
+                  Text(info['message'] as String? ?? 'Папка хранения недоступна.',
+                      style: const TextStyle(color: AppColors.muted, fontSize: 11))
+                else ...[
+                  const Text('Скопируй оба архива в эту папку:',
+                      style: TextStyle(color: AppColors.muted, fontSize: 11)),
+                  const SizedBox(height: 5),
+                  SelectableText(directory,
+                      style: const TextStyle(color: AppColors.text, fontSize: 11,
+                          fontFamily: 'monospace')),
+                  const SizedBox(height: 8),
+                  _StagingFileStatus(
+                    name: info['imageName'] as String? ?? 'Android image ZIP',
+                    present: imagePresent,
+                    sizeBytes: (info['imageSizeBytes'] as num?)?.toInt() ?? 0,
+                  ),
+                  _StagingFileStatus(
+                    name: info['hostName'] as String? ?? 'Cuttlefish host package',
+                    present: hostPresent,
+                    sizeBytes: (info['hostSizeBytes'] as num?)?.toInt() ?? 0,
+                  ),
+                  const SizedBox(height: 6),
+                  const Text('Это только входные файлы: диски ещё не подготовлены, Android не загружен.',
+                      style: TextStyle(color: AppColors.faint, fontSize: 10, height: 1.4)),
+                ],
+              ]),
+            );
+          },
+        ),
         const SizedBox(height: 19),
         Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: AppColors.surface,
           borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
@@ -415,9 +479,40 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
           InfoLine(label: 'Файл образа', value: widget.profile.image?.name ?? 'Не выбран'),
         ]),
         const SizedBox(height: 16),
-        const _InformationCallout(text: 'APK проверяет QEMU, список машин и TCG, затем проверяет инициализацию пустой virt-машины и штатное завершение QEMU. Гость ставится на паузу до исполнения инструкций: Android не загружен, экран гостя, ввод, установка APK и снимки ещё не подключены.'),
+        const _InformationCallout(text: 'APK проверяет QEMU, virt/TCG, virtio-net без option ROM и Cuttlefish-совместимый virtio-blk на временном диске. Все эти пробы используют -S: гостевой CPU не исполняется, Android не загружается. Подготовка дисков, экран гостя, ввод, установка APK и снимки ещё не подключены.'),
       ])),
   );
+}
+
+class _StagingFileStatus extends StatelessWidget {
+  const _StagingFileStatus({
+    required this.name,
+    required this.present,
+    required this.sizeBytes,
+  });
+
+  final String name;
+  final bool present;
+  final int sizeBytes;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = present && sizeBytes > 0
+        ? '${(sizeBytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GiB'
+        : (present ? 'пустой файл' : 'не найден');
+    return Padding(
+      padding: const EdgeInsets.only(top: 5),
+      child: Row(children: [
+        Icon(present ? Icons.check_circle_outline_rounded : Icons.radio_button_unchecked_rounded,
+            size: 15, color: present ? AppColors.green : AppColors.faint),
+        const SizedBox(width: 7),
+        Expanded(child: Text(name, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: AppColors.text, fontSize: 10))),
+        const SizedBox(width: 7),
+        Text(size, style: const TextStyle(color: AppColors.muted, fontSize: 10)),
+      ]),
+    );
+  }
 }
 
 class _RuntimeProbeCard extends StatelessWidget {

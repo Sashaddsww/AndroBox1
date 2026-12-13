@@ -1,6 +1,8 @@
-# Local Cuttlefish inputs (not committed)
+# Optional local Cuttlefish staging (not committed)
 
-Place the two local archives here for preparation and inspection:
+This repository-side directory is only for a developer environment where the agent can inspect local files. It is not the folder on the Android phone. The Android app exposes its own app-specific path in its runtime screen (`Android/data/com.androbox.app/files/cuttlefish`).
+
+If you do stage archives in this checkout, use these names:
 
 - `aosp_cf_arm64_only_phone-img-14654133.zip`
 - `cvd-host_package.tar.gz`

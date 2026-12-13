@@ -94,6 +94,22 @@ class NativeBridge {
     }
   }
 
+  Future<Map<String, Object?>> getCuttlefishStagingInfo() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>(
+        'getCuttlefishStagingInfo',
+      );
+      return result ?? const {'available': false, 'message': 'Путь для файлов не получен.'};
+    } on MissingPluginException {
+      return const {'available': false, 'message': 'Папка файлов доступна только в APK Android.'};
+    } on PlatformException catch (error) {
+      return {
+        'available': false,
+        'message': error.message ?? 'Не удалось подготовить папку Cuttlefish.',
+      };
+    }
+  }
+
   Future<Map<String, Object?>> probeQemuRuntime() async {
     try {
       final result = await _channel.invokeMapMethod<String, Object?>(

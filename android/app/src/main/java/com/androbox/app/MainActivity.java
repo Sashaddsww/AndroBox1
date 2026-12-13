@@ -50,6 +50,9 @@ public class MainActivity extends FlutterActivity {
     private static final long MAX_RUNTIME_BYTES = 192L * 1024L * 1024L;
     private static final int MAX_RUNTIME_ENTRIES = 1200;
     private static final String QEMU_RUNTIME_VERSION = "11.1.4";
+    private static final String CUTTLEFISH_IMAGE_ARCHIVE =
+            "aosp_cf_arm64_only_phone-img-14654133.zip";
+    private static final String CUTTLEFISH_HOST_ARCHIVE = "cvd-host_package.tar.gz";
     private static final String QEMU_RUNTIME_ASSET =
             "flutter_assets/assets/qemu-android-arm64-runtime.zip";
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
@@ -92,6 +95,9 @@ public class MainActivity extends FlutterActivity {
                         case "getHostCapabilities":
                             result.success(getHostCapabilities());
                             break;
+                        case "getCuttlefishStagingInfo":
+                            result.success(getCuttlefishStagingInfo());
+                            break;
                         case "probeQemuRuntime":
                             MethodChannel.Result runtimeCallback = result;
                             ioExecutor.execute(() -> {
@@ -106,6 +112,38 @@ public class MainActivity extends FlutterActivity {
                             result.notImplemented();
                     }
                 });
+    }
+
+    private Map<String, Object> getCuttlefishStagingInfo() {
+        Map<String, Object> info = new HashMap<>();
+        try {
+            File directory = getExternalFilesDir("cuttlefish");
+            if (directory == null) {
+                info.put("available", false);
+                info.put("message", "Внешнее хранилище приложения сейчас недоступно.");
+                return info;
+            }
+            if (!directory.isDirectory() && !directory.mkdirs()) {
+                info.put("available", false);
+                info.put("message", "Не удалось создать каталог для Cuttlefish-файлов.");
+                return info;
+            }
+            File image = new File(directory, CUTTLEFISH_IMAGE_ARCHIVE);
+            File host = new File(directory, CUTTLEFISH_HOST_ARCHIVE);
+            info.put("available", true);
+            info.put("directory", directory.getAbsolutePath());
+            info.put("imageName", CUTTLEFISH_IMAGE_ARCHIVE);
+            info.put("hostName", CUTTLEFISH_HOST_ARCHIVE);
+            info.put("imagePresent", image.isFile());
+            info.put("hostPresent", host.isFile());
+            info.put("imageSizeBytes", image.isFile() ? image.length() : 0L);
+            info.put("hostSizeBytes", host.isFile() ? host.length() : 0L);
+            return info;
+        } catch (SecurityException error) {
+            info.put("available", false);
+            info.put("message", "Нет доступа к папке файлов приложения.");
+            return info;
+        }
     }
 
     private Map<String, Object> getHostCapabilities() {
