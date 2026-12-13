@@ -194,6 +194,7 @@ public class MainActivity extends FlutterActivity {
     private void appendZipInspection(StringBuilder report, File archive) throws IOException {
         int count = 0;
         int imageCount = 0;
+        int metadataCount = 0;
         long imageBytes = 0;
         report.append("IMAGE ZIP · ").append(archive.getName()).append(" (")
                 .append(archive.length()).append(" bytes)\n");
@@ -213,8 +214,9 @@ public class MainActivity extends FlutterActivity {
                                 .append(entry.getSize()).append(" bytes\n");
                     }
                 }
-                if (lower.endsWith("android-info.txt") || lower.endsWith("cuttlefish-guest-config.txtpb")
-                        || isBuildMetadataName(name)) {
+                if ((lower.endsWith("android-info.txt") || lower.endsWith("cuttlefish-guest-config.txtpb")
+                        || isBuildMetadataName(name)) && metadataCount < 40) {
+                    metadataCount++;
                     report.append("  META ").append(name).append(" · ")
                             .append(entry.getSize()).append(" bytes\n");
                     if (lower.endsWith(".txt") || lower.endsWith(".prop")) {
@@ -236,6 +238,7 @@ public class MainActivity extends FlutterActivity {
         long scannedBytes = 0;
         boolean safetyLimitReached = false;
         boolean foundBootloader = false;
+        int metadataReported = 0;
         report.append("HOST TAR.GZ · ").append(archive.getName()).append(" (")
                 .append(archive.length()).append(" bytes)\n");
         try (InputStream input = new BufferedInputStream(
@@ -250,15 +253,17 @@ public class MainActivity extends FlutterActivity {
                 long size = parseTarSize(header, 124, 12);
                 boolean bootloader = name.endsWith("/bootloader.qemu") || name.equals("bootloader.qemu");
                 boolean metadata = isBuildMetadataName(name) || name.endsWith("android-info.txt");
+                boolean displayMetadata = metadata && metadataReported < 40;
                 if (size > MAX_TAR_SCAN_BYTES - scannedBytes) {
-                    if (bootloader || metadata) {
+                    if (bootloader || displayMetadata) {
                         report.append("  ").append(bootloader ? "BOOTLOADER " : "META ")
                                 .append(name).append(" · ").append(size).append(" bytes\n");
                     }
                     safetyLimitReached = true;
                     break;
                 }
-                if (bootloader || metadata) {
+                if (bootloader || displayMetadata) {
+                    if (displayMetadata) metadataReported++;
                     report.append("  ").append(bootloader ? "BOOTLOADER " : "META ")
                             .append(name).append(" · ").append(size).append(" bytes");
                     if (bootloader) {
