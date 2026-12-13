@@ -10,4 +10,6 @@ local.properties
 *.keystore
 /assets/qemu-android-arm64-runtime.zip
 /android/app/src/main/jniLibs/arm64-v8a/libqemu-system-aarch64.so
+/local/cuttlefish/aosp_cf_arm64_only_phone-img-14654133.zip
+/local/cuttlefish/cvd-host_package.tar.gz
 .DS_Store
