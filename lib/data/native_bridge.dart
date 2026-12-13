@@ -110,6 +110,22 @@ class NativeBridge {
     }
   }
 
+  Future<Map<String, Object?>> inspectCuttlefishArchives() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>(
+        'inspectCuttlefishArchives',
+      );
+      return result ?? const {'available': false, 'report': 'Ответ проверки архивов не получен.'};
+    } on MissingPluginException {
+      return const {'available': false, 'report': 'Проверка доступна только в APK Android.'};
+    } on PlatformException catch (error) {
+      return {
+        'available': false,
+        'report': error.message ?? 'Не удалось проверить состав архивов.',
+      };
+    }
+  }
+
   Future<Map<String, Object?>> probeQemuRuntime() async {
     try {
       final result = await _channel.invokeMapMethod<String, Object?>(

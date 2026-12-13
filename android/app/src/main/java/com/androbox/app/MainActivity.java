@@ -22,6 +22,7 @@ import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -35,7 +36,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.Enumeration;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipInputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -53,6 +57,8 @@ public class MainActivity extends FlutterActivity {
     private static final String CUTTLEFISH_IMAGE_ARCHIVE =
             "aosp_cf_arm64_only_phone-img-14654133.zip";
     private static final String CUTTLEFISH_HOST_ARCHIVE = "cvd-host_package.tar.gz";
+    private static final long MAX_TAR_SCAN_BYTES = 512L * 1024L * 1024L;
+    private static final int MAX_TAR_ENTRIES = 100000;
     private static final String QEMU_RUNTIME_ASSET =
             "flutter_assets/assets/qemu-android-arm64-runtime.zip";
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
@@ -97,6 +103,13 @@ public class MainActivity extends FlutterActivity {
                             break;
                         case "getCuttlefishStagingInfo":
                             result.success(getCuttlefishStagingInfo());
+                            break;
+                        case "inspectCuttlefishArchives":
+                            MethodChannel.Result archiveCallback = result;
+                            ioExecutor.execute(() -> {
+                                Map<String, Object> inspection = inspectCuttlefishArchives();
+                                mainHandler.post(() -> archiveCallback.success(inspection));
+                            });
                             break;
                         case "probeQemuRuntime":
                             MethodChannel.Result runtimeCallback = result;
@@ -144,6 +157,242 @@ public class MainActivity extends FlutterActivity {
             info.put("message", "Нет доступа к папке файлов приложения.");
             return info;
         }
+    }
+
+    /** Reads archive indexes and a bounded set of metadata; never extracts guest images. */
+    private Map<String, Object> inspectCuttlefishArchives() {
+        Map<String, Object> result = new HashMap<>();
+        StringBuilder report = new StringBuilder();
+        File directory = getExternalFilesDir("cuttlefish");
+        if (directory == null) {
+            result.put("available", false);
+            result.put("report", "Папка Cuttlefish недоступна.");
+            return result;
+        }
+        File image = new File(directory, CUTTLEFISH_IMAGE_ARCHIVE);
+        File host = new File(directory, CUTTLEFISH_HOST_ARCHIVE);
+        if (!image.isFile() || !host.isFile()) {
+            result.put("available", false);
+            result.put("report", "Сначала размести оба архива в staging-папке и обнови список.");
+            return result;
+        }
+        try {
+            appendZipInspection(report, image);
+        } catch (Exception error) {
+            report.append("Image ZIP: ошибка чтения: ").append(shortMessage(error.getMessage())).append("\n");
+        }
+        try {
+            appendTarGzInspection(report, host);
+        } catch (Exception error) {
+            report.append("Host tar.gz: ошибка чтения: ").append(shortMessage(error.getMessage())).append("\n");
+        }
+        result.put("available", true);
+        result.put("report", report.toString().trim());
+        return result;
+    }
+
+    private void appendZipInspection(StringBuilder report, File archive) throws IOException {
+        int count = 0;
+        int imageCount = 0;
+        long imageBytes = 0;
+        report.append("IMAGE ZIP · ").append(archive.getName()).append(" (")
+                .append(archive.length()).append(" bytes)\n");
+        try (ZipFile zip = new ZipFile(archive)) {
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                count++;
+                if (entry.isDirectory()) continue;
+                String name = entry.getName();
+                String lower = name.toLowerCase(Locale.ROOT);
+                if (lower.endsWith(".img")) {
+                    imageCount++;
+                    imageBytes += Math.max(0, entry.getSize());
+                    if (imageCount <= 40) {
+                        report.append("  IMG ").append(name).append(" · ")
+                                .append(entry.getSize()).append(" bytes\n");
+                    }
+                }
+                if (lower.endsWith("android-info.txt") || lower.endsWith("cuttlefish-guest-config.txtpb")
+                        || isBuildMetadataName(name)) {
+                    report.append("  META ").append(name).append(" · ")
+                            .append(entry.getSize()).append(" bytes\n");
+                    if (lower.endsWith(".txt") || lower.endsWith(".prop")) {
+                        try (InputStream input = zip.getInputStream(entry)) {
+                            String text = readUtf8Limited(input, 8192);
+                            if (!text.isEmpty()) report.append(indent(text, "    ")).append("\n");
+                        }
+                    }
+                }
+            }
+        }
+        report.append("  entries=").append(count).append(", img_count=").append(imageCount)
+                .append(", img_total_bytes=").append(imageBytes).append("\n");
+        if (imageCount > 40) report.append("  (показаны первые 40 IMG-файлов)\n");
+    }
+
+    private void appendTarGzInspection(StringBuilder report, File archive) throws IOException {
+        int count = 0;
+        long scannedBytes = 0;
+        boolean safetyLimitReached = false;
+        boolean foundBootloader = false;
+        report.append("HOST TAR.GZ · ").append(archive.getName()).append(" (")
+                .append(archive.length()).append(" bytes)\n");
+        try (InputStream input = new BufferedInputStream(
+                new GZIPInputStream(new BufferedInputStream(new java.io.FileInputStream(archive))))) {
+            byte[] header = new byte[512];
+            while (count < MAX_TAR_ENTRIES && readTarBlock(input, header)) {
+                if (isZeroBlock(header)) break;
+                count++;
+                String name = tarString(header, 0, 100);
+                String prefix = tarString(header, 345, 155);
+                if (!prefix.isEmpty()) name = prefix + "/" + name;
+                long size = parseTarSize(header, 124, 12);
+                boolean bootloader = name.endsWith("/bootloader.qemu") || name.equals("bootloader.qemu");
+                boolean metadata = isBuildMetadataName(name) || name.endsWith("android-info.txt");
+                if (size > MAX_TAR_SCAN_BYTES - scannedBytes) {
+                    if (bootloader || metadata) {
+                        report.append("  ").append(bootloader ? "BOOTLOADER " : "META ")
+                                .append(name).append(" · ").append(size).append(" bytes\n");
+                    }
+                    safetyLimitReached = true;
+                    break;
+                }
+                if (bootloader || metadata) {
+                    report.append("  ").append(bootloader ? "BOOTLOADER " : "META ")
+                            .append(name).append(" · ").append(size).append(" bytes");
+                    if (bootloader) {
+                        String digest = consumeTarEntryAndHash(input, size);
+                        report.append(" · sha256=").append(digest).append("\n");
+                        foundBootloader = true;
+                    } else if (metadata && size <= 8192) {
+                        String text = consumeTarEntryText(input, size);
+                        report.append("\n");
+                        if (!text.isEmpty()) report.append(indent(text, "    ")).append("\n");
+                    } else {
+                        report.append("\n");
+                        skipTarBytes(input, size);
+                    }
+                } else {
+                    skipTarBytes(input, size);
+                }
+                long padding = (512 - (size % 512)) % 512;
+                skipTarBytes(input, padding);
+                scannedBytes += size;
+                if (safetyLimitReached) break;
+            }
+        }
+        report.append("  entries_scanned=").append(count).append(", uncompressed_payload_scanned_bytes=")
+                .append(scannedBytes).append("\n");
+        if (safetyLimitReached || count >= MAX_TAR_ENTRIES) {
+            report.append("  tar scan stopped at safety limit; archive was not extracted.\n");
+        }
+        if (!foundBootloader) report.append("  bootloader.qemu not found in scanned portion.\n");
+    }
+
+    private boolean isBuildMetadataName(String name) {
+        String base = name.substring(name.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+        return base.equals("build_id") || base.equals("build-id") || base.equals("build_id.txt")
+                || base.equals("build-info.txt") || base.equals("version.txt") || base.equals("build.prop");
+    }
+
+    private String readUtf8Limited(InputStream input, int maxBytes) throws IOException {
+        byte[] bytes = new byte[maxBytes];
+        int count = 0;
+        while (count < bytes.length) {
+            int read = input.read(bytes, count, bytes.length - count);
+            if (read < 0) break;
+            count += read;
+        }
+        return new String(bytes, 0, count, StandardCharsets.UTF_8).trim();
+    }
+
+    private String indent(String text, String prefix) {
+        return prefix + text.replace("\n", "\n" + prefix);
+    }
+
+    private boolean readTarBlock(InputStream input, byte[] block) throws IOException {
+        int offset = 0;
+        while (offset < block.length) {
+            int read = input.read(block, offset, block.length - offset);
+            if (read < 0) {
+                if (offset == 0) return false;
+                throw new IOException("truncated tar header");
+            }
+            offset += read;
+        }
+        return true;
+    }
+
+    private boolean isZeroBlock(byte[] block) {
+        for (byte value : block) if (value != 0) return false;
+        return true;
+    }
+
+    private String tarString(byte[] header, int offset, int length) {
+        int end = offset;
+        while (end < offset + length && header[end] != 0) end++;
+        return new String(header, offset, end - offset, StandardCharsets.UTF_8);
+    }
+
+    private long parseTarSize(byte[] header, int offset, int length) throws IOException {
+        if ((header[offset] & 0x80) != 0) throw new IOException("base-256 tar sizes are unsupported");
+        long value = 0;
+        boolean digitFound = false;
+        for (int index = offset; index < offset + length; index++) {
+            int digit = header[index] & 0xff;
+            if (digit == 0 || digit == ' ') {
+                if (digitFound) break;
+                continue;
+            }
+            if (digit < '0' || digit > '7') throw new IOException("invalid tar size");
+            digitFound = true;
+            value = (value << 3) + (digit - '0');
+        }
+        return value;
+    }
+
+    private void skipTarBytes(InputStream input, long bytes) throws IOException {
+        long remaining = bytes;
+        byte[] buffer = new byte[32768];
+        while (remaining > 0) {
+            int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+            if (read < 0) throw new IOException("truncated tar entry");
+            remaining -= read;
+        }
+    }
+
+    private String consumeTarEntryText(InputStream input, long bytes) throws IOException {
+        int length = (int) Math.min(bytes, 8192);
+        byte[] content = new byte[length];
+        int offset = 0;
+        while (offset < length) {
+            int read = input.read(content, offset, length - offset);
+            if (read < 0) throw new IOException("truncated tar metadata");
+            offset += read;
+        }
+        if (bytes > length) skipTarBytes(input, bytes - length);
+        return new String(content, StandardCharsets.UTF_8).trim();
+    }
+
+    private String consumeTarEntryAndHash(InputStream input, long bytes) throws IOException {
+        MessageDigest digest;
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (Exception error) {
+            throw new IOException("SHA-256 unavailable", error);
+        }
+        byte[] buffer = new byte[32768];
+        long remaining = bytes;
+        while (remaining > 0) {
+            int read = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+            if (read < 0) throw new IOException("truncated bootloader entry");
+            digest.update(buffer, 0, read);
+            remaining -= read;
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte value : digest.digest()) hex.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        return hex.toString();
     }
 
     private Map<String, Object> getHostCapabilities() {

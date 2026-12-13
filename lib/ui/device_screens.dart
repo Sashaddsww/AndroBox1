@@ -342,6 +342,7 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
   late bool _hostLoaded = widget.hostLoaded;
   late Future<Map<String, Object?>> _qemuProbe;
   late Future<Map<String, Object?>> _stagingInfo;
+  Future<Map<String, Object?>>? _archiveInspection;
   final NativeBridge _bridge = NativeBridge();
 
   @override
@@ -357,7 +358,14 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
   }
 
   void _refreshCuttlefishFiles() {
-    setState(() { _stagingInfo = _bridge.getCuttlefishStagingInfo(); });
+    setState(() {
+      _stagingInfo = _bridge.getCuttlefishStagingInfo();
+      _archiveInspection = null;
+    });
+  }
+
+  void _inspectCuttlefishArchives() {
+    setState(() { _archiveInspection = _bridge.inspectCuttlefishArchives(); });
   }
 
   String get _ramEstimate {
@@ -449,8 +457,48 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
                     present: hostPresent,
                     sizeBytes: (info['hostSizeBytes'] as num?)?.toInt() ?? 0,
                   ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: imagePresent && hostPresent ? _inspectCuttlefishArchives : null,
+                      icon: const Icon(Icons.manage_search_rounded, size: 17),
+                      label: const Text('Проверить состав архивов'),
+                    ),
+                  ),
+                  if (_archiveInspection != null)
+                    FutureBuilder<Map<String, Object?>>(
+                      future: _archiveInspection,
+                      builder: (context, inspection) {
+                        if (inspection.connectionState != ConnectionState.done) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 6),
+                            child: LinearProgressIndicator(minHeight: 2),
+                          );
+                        }
+                        final report = inspection.data?['report'] as String?
+                            ?? 'Результат проверки не получен.';
+                        return Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(top: 4),
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: AppColors.background,
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: SelectableText(report,
+                            style: const TextStyle(
+                              color: AppColors.muted,
+                              fontSize: 9,
+                              height: 1.4,
+                              fontFamily: 'monospace',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   const SizedBox(height: 6),
-                  const Text('Это только входные файлы: диски ещё не подготовлены, Android не загружен.',
+                  const Text('Состав можно проверить без распаковки; диски пока не подготовлены, Android не загружен.',
                       style: TextStyle(color: AppColors.faint, fontSize: 10, height: 1.4)),
                 ],
               ]),
