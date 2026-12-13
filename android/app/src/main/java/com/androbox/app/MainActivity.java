@@ -185,6 +185,8 @@ public class MainActivity extends FlutterActivity {
             boolean hasTcg = acceleratorHelp.toLowerCase(Locale.ROOT).contains("tcg");
             boolean virtTcgInitialized = false;
             String machineSmokeError = "";
+            boolean virtioNetNoRomInitialized = false;
+            String virtioNetSmokeError = "";
             if (hasVirtMachine && hasTcg) {
                 try {
                     runQemuVirtSmoke(qemu, libraryDirectory);
@@ -192,12 +194,21 @@ public class MainActivity extends FlutterActivity {
                 } catch (Exception error) {
                     machineSmokeError = shortMessage(error.getMessage());
                 }
+                if (virtTcgInitialized) {
+                    try {
+                        runQemuVirtioNetNoRomSmoke(qemu, libraryDirectory);
+                        virtioNetNoRomInitialized = true;
+                    } catch (Exception error) {
+                        virtioNetSmokeError = shortMessage(error.getMessage());
+                    }
+                }
             }
             status.put("available", true);
             status.put("version", output.split("\\n", 2)[0]);
             status.put("virtMachine", hasVirtMachine);
             status.put("tcg", hasTcg);
             status.put("virtTcgInitialized", virtTcgInitialized);
+            status.put("virtioNetNoRomInitialized", virtioNetNoRomInitialized);
             String machineStatus = machineError.isEmpty()
                     ? (hasVirtMachine ? "virt доступна" : "машина virt не найдена")
                     : "список машин: " + machineError;
@@ -208,8 +219,13 @@ public class MainActivity extends FlutterActivity {
                     ? "пустая машина virt/TCG инициализирована; QEMU штатно завершился"
                     : (!machineSmokeError.isEmpty() ? "пробный старт VM: " + machineSmokeError
                             : "пробный старт VM пропущен");
+            String virtioNetSmokeStatus = virtioNetNoRomInitialized
+                    ? "virtio-net с отключённой option ROM инициализирован; это не guest boot"
+                    : (!virtioNetSmokeError.isEmpty() ? "проба virtio-net без ROM: " + virtioNetSmokeError
+                            : "проба virtio-net пропущена");
             status.put("message", "QEMU запускается; " + machineStatus + "; " + acceleratorStatus
-                    + "; " + machineSmokeStatus + ". Гостевая ОС ещё не загружена.");
+                    + "; " + machineSmokeStatus + "; " + virtioNetSmokeStatus
+                    + ". Гостевая ОС ещё не загружена.");
             return status;
         } catch (Exception error) {
             return runtimeUnavailable(error.getMessage() == null
@@ -246,7 +262,18 @@ public class MainActivity extends FlutterActivity {
     }
 
     private void runQemuVirtSmoke(File qemu, File libraryDirectory) throws Exception {
-        File outputFile = new File(getCacheDir(), "qemu-virt-smoke-" + UUID.randomUUID() + ".txt");
+        runQemuMonitorSmoke(qemu, libraryDirectory, false);
+    }
+
+    private void runQemuVirtioNetNoRomSmoke(File qemu, File libraryDirectory) throws Exception {
+        runQemuMonitorSmoke(qemu, libraryDirectory, true);
+    }
+
+    private void runQemuMonitorSmoke(File qemu, File libraryDirectory, boolean addVirtioNet)
+            throws Exception {
+        String smokeName = addVirtioNet ? "virtio-net-no-rom" : "virt";
+        File outputFile = new File(getCacheDir(), "qemu-" + smokeName + "-smoke-"
+                + UUID.randomUUID() + ".txt");
         List<String> command = new ArrayList<>();
         command.add(qemu.getAbsolutePath());
         command.add("-machine");
@@ -255,7 +282,7 @@ public class MainActivity extends FlutterActivity {
         command.add("tcg");
         command.add("-cpu");
         command.add("cortex-a57");
-        // Omit -bios for this empty-machine init test. QEMU treats `-bios none`
+        // Omit -bios for this machine-initialization probe. QEMU treats `-bios none`
         // as a literal ROM filename and fails with "Could not find ROM image 'none'".
         command.add("-m");
         command.add("128M");
@@ -267,6 +294,19 @@ public class MainActivity extends FlutterActivity {
         command.add("none");
         command.add("-serial");
         command.add("null");
+        if (addVirtioNet) {
+            File runtimeDirectory = libraryDirectory.getParentFile();
+            File qemuDataDirectory = new File(new File(runtimeDirectory, "share"), "qemu");
+            if (!qemuDataDirectory.isDirectory()) {
+                throw new IllegalStateException("QEMU share/qemu data directory is missing.");
+            }
+            command.add("-L");
+            command.add(qemuDataDirectory.getAbsolutePath());
+            command.add("-netdev");
+            command.add("user,id=net0");
+            command.add("-device");
+            command.add("virtio-net-pci-non-transitional,netdev=net0,romfile=");
+        }
         command.add("-monitor");
         command.add("stdio");
         command.add("-S");
@@ -280,8 +320,8 @@ public class MainActivity extends FlutterActivity {
             Process process = builder.start();
             if (process.waitFor(2, TimeUnit.SECONDS)) {
                 String output = new String(Files.readAllBytes(outputFile.toPath()), StandardCharsets.UTF_8).trim();
-                throw new IllegalStateException("QEMU exited before the virt/TCG smoke test: "
-                        + shortMessage(output));
+                throw new IllegalStateException("QEMU exited before the " + smokeName
+                        + " smoke test: " + shortMessage(output));
             }
             try (OutputStream input = process.getOutputStream()) {
                 input.write("quit\n".getBytes(StandardCharsets.UTF_8));
@@ -289,12 +329,13 @@ public class MainActivity extends FlutterActivity {
             }
             if (!process.waitFor(5, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
-                throw new IllegalStateException("QEMU virt/TCG smoke test did not stop after monitor quit.");
+                throw new IllegalStateException("QEMU " + smokeName
+                        + " smoke test did not stop after monitor quit.");
             }
             if (process.exitValue() != 0) {
                 String output = new String(Files.readAllBytes(outputFile.toPath()), StandardCharsets.UTF_8).trim();
-                throw new IllegalStateException("QEMU virt/TCG smoke test exited " + process.exitValue()
-                        + ": " + shortMessage(output));
+                throw new IllegalStateException("QEMU " + smokeName + " smoke test exited "
+                        + process.exitValue() + ": " + shortMessage(output));
             }
         } finally {
             outputFile.delete();
