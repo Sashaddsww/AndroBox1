@@ -187,6 +187,8 @@ public class MainActivity extends FlutterActivity {
             String machineSmokeError = "";
             boolean virtioNetNoRomInitialized = false;
             String virtioNetSmokeError = "";
+            boolean virtioBlkInitialized = false;
+            String virtioBlkSmokeError = "";
             if (hasVirtMachine && hasTcg) {
                 try {
                     runQemuVirtSmoke(qemu, libraryDirectory);
@@ -201,6 +203,12 @@ public class MainActivity extends FlutterActivity {
                     } catch (Exception error) {
                         virtioNetSmokeError = shortMessage(error.getMessage());
                     }
+                    try {
+                        runQemuVirtioBlkSmoke(qemu, libraryDirectory);
+                        virtioBlkInitialized = true;
+                    } catch (Exception error) {
+                        virtioBlkSmokeError = shortMessage(error.getMessage());
+                    }
                 }
             }
             status.put("available", true);
@@ -209,6 +217,7 @@ public class MainActivity extends FlutterActivity {
             status.put("tcg", hasTcg);
             status.put("virtTcgInitialized", virtTcgInitialized);
             status.put("virtioNetNoRomInitialized", virtioNetNoRomInitialized);
+            status.put("virtioBlkInitialized", virtioBlkInitialized);
             String machineStatus = machineError.isEmpty()
                     ? (hasVirtMachine ? "virt доступна" : "машина virt не найдена")
                     : "список машин: " + machineError;
@@ -223,9 +232,13 @@ public class MainActivity extends FlutterActivity {
                     ? "virtio-net с отключённой option ROM инициализирован; это не guest boot"
                     : (!virtioNetSmokeError.isEmpty() ? "проба virtio-net без ROM: " + virtioNetSmokeError
                             : "проба virtio-net пропущена");
+            String virtioBlkSmokeStatus = virtioBlkInitialized
+                    ? "virtio-blk PCI non-transitional инициализирован; гостевой CPU не исполнялся"
+                    : (!virtioBlkSmokeError.isEmpty() ? "проба virtio-blk: " + virtioBlkSmokeError
+                            : "проба virtio-blk пропущена");
             status.put("message", "QEMU запускается; " + machineStatus + "; " + acceleratorStatus
                     + "; " + machineSmokeStatus + "; " + virtioNetSmokeStatus
-                    + ". Гостевая ОС ещё не загружена.");
+                    + "; " + virtioBlkSmokeStatus + ". Android guest ещё не загружен.");
             return status;
         } catch (Exception error) {
             return runtimeUnavailable(error.getMessage() == null
@@ -262,18 +275,26 @@ public class MainActivity extends FlutterActivity {
     }
 
     private void runQemuVirtSmoke(File qemu, File libraryDirectory) throws Exception {
-        runQemuMonitorSmoke(qemu, libraryDirectory, false);
+        runQemuMonitorSmoke(qemu, libraryDirectory, false, false);
     }
 
     private void runQemuVirtioNetNoRomSmoke(File qemu, File libraryDirectory) throws Exception {
-        runQemuMonitorSmoke(qemu, libraryDirectory, true);
+        runQemuMonitorSmoke(qemu, libraryDirectory, true, false);
     }
 
-    private void runQemuMonitorSmoke(File qemu, File libraryDirectory, boolean addVirtioNet)
-            throws Exception {
-        String smokeName = addVirtioNet ? "virtio-net-no-rom" : "virt";
+    private void runQemuVirtioBlkSmoke(File qemu, File libraryDirectory) throws Exception {
+        runQemuMonitorSmoke(qemu, libraryDirectory, false, true);
+    }
+
+    private void runQemuMonitorSmoke(File qemu, File libraryDirectory, boolean addVirtioNet,
+            boolean addVirtioBlk) throws Exception {
+        String smokeName = addVirtioBlk ? "virtio-blk"
+                : (addVirtioNet ? "virtio-net-no-rom" : "virt");
         File outputFile = new File(getCacheDir(), "qemu-" + smokeName + "-smoke-"
                 + UUID.randomUUID() + ".txt");
+        File smokeDisk = addVirtioBlk
+                ? new File(getCacheDir(), "qemu-virtio-blk-smoke-" + UUID.randomUUID() + ".img")
+                : null;
         List<String> command = new ArrayList<>();
         command.add(qemu.getAbsolutePath());
         command.add("-machine");
@@ -307,6 +328,18 @@ public class MainActivity extends FlutterActivity {
             command.add("-device");
             command.add("virtio-net-pci-non-transitional,netdev=net0,romfile=");
         }
+        if (addVirtioBlk) {
+            try (FileOutputStream disk = new FileOutputStream(smokeDisk)) {
+                disk.write(new byte[1024 * 1024]);
+            } catch (Exception error) {
+                smokeDisk.delete();
+                throw error;
+            }
+            command.add("-drive");
+            command.add("file=" + smokeDisk.getAbsolutePath() + ",if=none,id=drive0,format=raw");
+            command.add("-device");
+            command.add("virtio-blk-pci-non-transitional,drive=drive0,id=virtio-disk0");
+        }
         command.add("-monitor");
         command.add("stdio");
         command.add("-S");
@@ -339,6 +372,7 @@ public class MainActivity extends FlutterActivity {
             }
         } finally {
             outputFile.delete();
+            if (smokeDisk != null) smokeDisk.delete();
         }
     }
 
