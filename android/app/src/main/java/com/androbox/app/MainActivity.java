@@ -57,7 +57,7 @@ public class MainActivity extends FlutterActivity {
     private static final String CUTTLEFISH_IMAGE_ARCHIVE =
             "aosp_cf_arm64_only_phone-img-14654133.zip";
     private static final String CUTTLEFISH_HOST_ARCHIVE = "cvd-host_package.tar.gz";
-    private static final long MAX_TAR_SCAN_BYTES = 512L * 1024L * 1024L;
+    private static final long MAX_TAR_SCAN_BYTES = 4L * 1024L * 1024L * 1024L;
     private static final int MAX_TAR_ENTRIES = 100000;
     private static final String QEMU_RUNTIME_ASSET =
             "flutter_assets/assets/qemu-android-arm64-runtime.zip";

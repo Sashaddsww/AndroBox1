@@ -473,7 +473,17 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
                         if (inspection.connectionState != ConnectionState.done) {
                           return const Padding(
                             padding: EdgeInsets.symmetric(vertical: 6),
-                            child: LinearProgressIndicator(minHeight: 2),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Читаю состав архива без распаковки; проверка host package может занять несколько минут.',
+                                  style: TextStyle(color: AppColors.muted, fontSize: 10),
+                                ),
+                                const SizedBox(height: 6),
+                                const LinearProgressIndicator(minHeight: 2),
+                              ],
+                            ),
                           );
                         }
                         final report = inspection.data?['report'] as String?
