@@ -16,7 +16,7 @@
 
 ## Экспериментальный запуск гостя (не проверен на устройстве)
 
-Кнопка «Запустить» на экране устройства извлекает `bootloader.qemu` и AVB test key из host package, собирает на телефоне OS-диск и диск окружения (`GuestDisks.java`), отвечает U-Boot на запрос oemlock и запускает долгоживущий QEMU с журналами `serial.log`, `console.log`, `qemu.log` (`GuestMachine.java`). Формат GPT, sparse, AVB и env проверен только на синтетических образах вне Android. Загрузка U-Boot, ядра и Android не подтверждена. Нет vsock, сети, foreground service и экрана гостя. Разделы ниже местами описывают состояние до этого изменения.
+Кнопка «Запустить» на экране устройства извлекает `bootloader.qemu` из host package (AVB test key встроен в приложение), собирает на телефоне OS-диск и диск окружения (`GuestDisks.java`), отвечает U-Boot на запрос oemlock и запускает долгоживущий QEMU с журналами `serial.log`, `console.log`, `qemu.log` (`GuestMachine.java`). Формат GPT, sparse, AVB и env проверен только на синтетических образах вне Android. Загрузка U-Boot, ядра и Android не подтверждена. Нет vsock, сети, foreground service и экрана гостя. Разделы ниже местами описывают состояние до этого изменения.
 
 ## Чего приложение пока не делает
 

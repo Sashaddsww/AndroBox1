@@ -77,17 +77,16 @@ final class GuestMachine {
             throw new IOException("Не удалось создать каталог гостя.");
         }
         File bootloader = new File(directory, "bootloader.qemu");
-        File key = new File(directory, "avb_testkey.pem");
         File osDisk = new File(directory, "os.img");
         File osReady = new File(directory, "os.ready");
         File persistent = new File(directory, "persistent.img");
         String stamp = imageZip.length() + ":" + imageZip.lastModified() + ":1";
 
-        if (!bootloader.isFile() || !key.isFile() || !new File(directory, "host.ready").isFile()) {
+        if (!bootloader.isFile() || !new File(directory, "host.ready").isFile()) {
             progress("Извлекаю загрузчик из host package (несколько минут)…");
             GuestDisks.extractFromTarGz(hostPackage,
-                    new String[] {"etc/bootloader_aarch64/bootloader.qemu", "etc/cvd_avb_testkey.pem"},
-                    new File[] {bootloader, key});
+                    new String[] {"etc/bootloader_aarch64/bootloader.qemu"},
+                    new File[] {bootloader});
             write(new File(directory, "host.ready"), "1");
         }
         if (cancelled) return;
@@ -104,7 +103,7 @@ final class GuestMachine {
         }
         if (cancelled) return;
         progress("Создаю диск загрузочного окружения…");
-        GuestDisks.buildPersistentDisk(persistent, read(key), bootconfig(ramMb));
+        GuestDisks.buildPersistentDisk(persistent, AvbTestKey.PEM, bootconfig(ramMb));
 
         File serialLog = new File(directory, "serial.log");
         File consoleLog = new File(directory, "console.log");
