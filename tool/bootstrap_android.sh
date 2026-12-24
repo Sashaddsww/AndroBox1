@@ -4,7 +4,7 @@ set -euo pipefail
 # The initial repository contains Flutter sources but no Gradle Android scaffold.
 # Generate only the platform scaffolding in a temporary folder, then merge it
 # without replacing AndroBox's native MethodChannel Activity.
-# Hand-written Java sources next to MainActivity are kept as they are.
+# Hand-written Java sources next to MainActivity are kept as-is.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
