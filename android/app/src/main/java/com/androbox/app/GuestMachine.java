@@ -36,6 +36,7 @@ final class GuestMachine {
     private ServerSocket oemlock;
     private File directory;
     private volatile boolean booted;
+    private volatile BootDiagnostics diagnostics = new BootDiagnostics();
     private boolean cancelled;
     private Thread worker;
 
@@ -49,6 +50,7 @@ final class GuestMachine {
         directory = workDirectory;
         cancelled = false;
         booted = false;
+        diagnostics = new BootDiagnostics();
         state = "preparing";
         message = "Готовлю файлы…";
         worker = new Thread(() -> {
@@ -131,6 +133,13 @@ final class GuestMachine {
             message = "Гость выполняется. Без аппаратного ускорения загрузка может идти десятки минут.";
         }
         while (!started.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
+            diagnostics.scan(consoleLog);
+            if (!booted && diagnostics.recoveryLoop()) {
+                finish("failed", "Android зациклился в режиме восстановления, эмулятор остановлен. "
+                        + "Причина в разделе «важное» журнала.");
+                started.destroyForcibly();
+                return;
+            }
             if (!booted && (tail(consoleLog, 200000).contains(BOOTED_MARKER)
                     || tail(serialLog, 200000).contains(BOOTED_MARKER))) {
                 synchronized (this) {
@@ -260,6 +269,8 @@ final class GuestMachine {
         values.put("message", message);
         StringBuilder log = new StringBuilder();
         if (directory != null) {
+            String notable = diagnostics.report();
+            if (!notable.isEmpty()) log.append("── важное ──\n").append(notable).append("\n\n");
             for (String name : new String[] {"qemu.log", "serial.log", "console.log"}) {
                 String text = tail(new File(directory, name), LOG_TAIL / 2);
                 if (!text.isEmpty()) log.append("── ").append(name).append(" ──\n").append(text).append('\n');

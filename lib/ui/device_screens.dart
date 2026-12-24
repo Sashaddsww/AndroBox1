@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/device_repository.dart';
 import '../data/native_bridge.dart';
@@ -622,7 +623,18 @@ class _GuestBootCardState extends State<_GuestBootCard> {
           label: Text(_starting ? 'Проверяю QEMU…' : (running ? 'Стоп' : 'Запустить')),
         ),
         if (log.isNotEmpty) ...[
-          const SizedBox(height: 10),
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: log));
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Журнал скопирован')));
+              }
+            },
+            icon: const Icon(Icons.copy_rounded, size: 16),
+            label: const Text('Копировать журнал'),
+          ),
+          // Scrolled to "important" when present, otherwise to the newest output.
           Container(
             height: 240,
             width: double.infinity,
@@ -630,7 +642,7 @@ class _GuestBootCardState extends State<_GuestBootCard> {
             decoration: BoxDecoration(color: AppColors.background,
                 borderRadius: BorderRadius.circular(9)),
             child: SingleChildScrollView(
-              reverse: true,
+              reverse: !log.startsWith('── важное'),
               child: SelectableText(log, style: const TextStyle(color: AppColors.muted,
                   fontSize: 9, height: 1.4, fontFamily: 'monospace')),
             ),
