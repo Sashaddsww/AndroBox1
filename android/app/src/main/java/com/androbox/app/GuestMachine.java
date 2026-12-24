@@ -102,6 +102,8 @@ final class GuestMachine {
             write(osReady, stamp);
         }
         if (cancelled) return;
+        // A failed boot leaves "reboot to bootloader" and used-up slot retries in misc.
+        clearMisc(osDisk);
         progress("Создаю диск загрузочного окружения…");
         GuestDisks.buildPersistentDisk(persistent, AvbTestKey.PEM, bootconfig(ramMb));
 
@@ -142,6 +144,14 @@ final class GuestMachine {
         }
         if (!cancelled) {
             finish("failed", "QEMU завершился с кодом " + started.exitValue() + ". Смотри журнал.");
+        }
+    }
+
+    /** misc is the first partition of the OS disk: 1 MiB at offset 1 MiB. */
+    static void clearMisc(File osDisk) throws IOException {
+        try (RandomAccessFile disk = new RandomAccessFile(osDisk, "rw")) {
+            disk.seek(1024 * 1024);
+            disk.write(new byte[1024 * 1024]);
         }
     }
 
@@ -201,7 +211,19 @@ final class GuestMachine {
                 + "androidboot.vendor.apex.com.android.hardware.keymint="
                 + "com.android.hardware.keymint.rust_nonsecure\n"
                 + "androidboot.vendor.apex.com.android.hardware.gatekeeper="
-                + "com.android.hardware.gatekeeper.nonsecure\n";
+                + "com.android.hardware.gatekeeper.nonsecure\n"
+                // The image ships several APEX variants of one module; apexd aborts
+                // (and reboots to the bootloader) unless one of them is selected.
+                + "androidboot.vendor.apex.com.android.hardware.graphics.composer="
+                + "com.android.hardware.graphics.composer.ranchu\n"
+                + "androidboot.vendor.apex.com.android.hardware.secure_element="
+                + "com.android.hardware.secure_element\n"
+                + "androidboot.vendor.apex.com.android.hardware.strongbox=none\n"
+                + "androidboot.vendor.apex.com.android.hardware.weaver=none\n"
+                + "androidboot.vendor.apex.com.google.emulated.camera.provider.hal="
+                + "com.google.emulated.camera.provider.hal\n"
+                + "androidboot.cuttlefish_service_bluetooth_checker=false\n"
+                + "androidboot.wifi_impl=virt_wifi\n";
     }
 
     /** Wire format: u32 command (bit 31 = response), u32 payload size, payload. */
