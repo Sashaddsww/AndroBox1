@@ -21,6 +21,12 @@ mkdir -p "$ROOT/android/app/src/main/java/com/androbox/app"
 # the required applicationId com.androbox.app. Android app label stays branded.
 if [[ -f "$ROOT/android/app/src/main/AndroidManifest.xml" ]]; then
   sed -i 's/android:label="app"/android:label="AndroBox"/' "$ROOT/android/app/src/main/AndroidManifest.xml"
+  # The template's release manifest has no INTERNET permission (it replaced ours
+  # above). The guest needs a loopback socket to answer U-Boot.
+  if ! grep -q 'android.permission.INTERNET' "$ROOT/android/app/src/main/AndroidManifest.xml"; then
+    sed -i '0,/<application/s//<uses-permission android:name="android.permission.INTERNET" \/>\n    <application/' "$ROOT/android/app/src/main/AndroidManifest.xml"
+  fi
+  grep -q 'android.permission.INTERNET' "$ROOT/android/app/src/main/AndroidManifest.xml"
 fi
 if [[ -f "$ROOT/android/app/build.gradle.kts" ]]; then
   sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/' "$ROOT/android/app/build.gradle.kts"
