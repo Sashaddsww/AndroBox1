@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../data/device_repository.dart';
@@ -515,11 +517,13 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
             );
           },
         ),
+        const SizedBox(height: 12),
+        _GuestBootCard(ramGb: widget.profile.ramGb),
         const SizedBox(height: 19),
         Container(padding: const EdgeInsets.all(15), decoration: BoxDecoration(color: AppColors.surface,
           borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.border)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Почему запуск недоступен', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            const Text('Что пока недоступно', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Text(_hostLoaded && _host.virtualizationFramework
               ? 'В прошивке обнаружен признак AVF (${_host.device}), но это не даёт приложению API для загрузки произвольной гостевой ОС. AndroBox проверяет собственный QEMU runtime отдельно.'
@@ -537,9 +541,104 @@ class _RuntimeScreenState extends State<RuntimeScreen> {
           InfoLine(label: 'Файл образа', value: widget.profile.image?.name ?? 'Не выбран'),
         ]),
         const SizedBox(height: 16),
-        const _InformationCallout(text: 'APK проверяет QEMU, virt/TCG, virtio-net без option ROM и Cuttlefish-совместимый virtio-blk на временном диске. Все эти пробы используют -S: гостевой CPU не исполняется, Android не загружается. Подготовка дисков, экран гостя, ввод, установка APK и снимки ещё не подключены.'),
+        const _InformationCallout(text: 'Запуск Android экспериментальный: диски собираются из Cuttlefish-архивов, журнал гостя виден выше. Экран гостя, ввод, установка APK и снимки ещё не подключены. Не сворачивайте приложение во время загрузки.'),
       ])),
   );
+}
+
+class _GuestBootCard extends StatefulWidget {
+  const _GuestBootCard({required this.ramGb});
+  final int ramGb;
+
+  @override
+  State<_GuestBootCard> createState() => _GuestBootCardState();
+}
+
+class _GuestBootCardState extends State<_GuestBootCard> {
+  final NativeBridge _bridge = NativeBridge();
+  Timer? _timer;
+  Map<String, Object?> _status = const {};
+  String? _error;
+  bool _starting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+    _timer = Timer.periodic(const Duration(seconds: 2), (_) => _refresh());
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final status = await _bridge.getGuestStatus();
+    if (mounted) setState(() => _status = status);
+  }
+
+  Future<void> _start() async {
+    setState(() { _starting = true; _error = null; });
+    final error = await _bridge.startGuest(widget.ramGb);
+    if (!mounted) return;
+    setState(() { _starting = false; _error = error; });
+    await _refresh();
+  }
+
+  Future<void> _stop() async {
+    await _bridge.stopGuest();
+    await _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _status['state'] as String? ?? 'stopped';
+    final running = state == 'preparing' || state == 'booting' || state == 'booted';
+    final log = _status['log'] as String? ?? '';
+    final title = switch (state) {
+      'preparing' => 'Подготовка дисков',
+      'booting' => 'Android загружается',
+      'booted' => 'Android загружен',
+      'failed' => 'Запуск не удался',
+      _ => 'Запуск Android (эксперимент)',
+    };
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: AppColors.surface,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: AppColors.border)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        Text(_error ?? _status['message'] as String? ?? 'Гостевая система не запущена.',
+            style: const TextStyle(color: AppColors.muted, fontSize: 11)),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          onPressed: _starting ? null : (running ? _stop : _start),
+          icon: Icon(running ? Icons.stop_rounded : Icons.play_arrow_rounded, size: 18),
+          label: Text(_starting ? 'Проверяю QEMU…' : (running ? 'Стоп' : 'Запустить')),
+        ),
+        if (log.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            height: 240,
+            width: double.infinity,
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(color: AppColors.background,
+                borderRadius: BorderRadius.circular(9)),
+            child: SingleChildScrollView(
+              reverse: true,
+              child: SelectableText(log, style: const TextStyle(color: AppColors.muted,
+                  fontSize: 9, height: 1.4, fontFamily: 'monospace')),
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
 }
 
 class _StagingFileStatus extends StatelessWidget {

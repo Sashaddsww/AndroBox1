@@ -142,6 +142,37 @@ class NativeBridge {
     }
   }
 
+  /// Returns null on success, otherwise a message for the user.
+  Future<String?> startGuest(int ramGb) async {
+    try {
+      await _channel.invokeMethod<void>('startGuest', ramGb);
+      return null;
+    } on MissingPluginException {
+      return 'Запуск доступен только в APK Android.';
+    } on PlatformException catch (error) {
+      return error.message ?? 'Не удалось запустить гостя.';
+    }
+  }
+
+  Future<void> stopGuest() async {
+    try {
+      await _channel.invokeMethod<void>('stopGuest');
+    } on MissingPluginException {
+      // No native runtime outside the APK.
+    }
+  }
+
+  Future<Map<String, Object?>> getGuestStatus() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>('getGuestStatus');
+      return result ?? const {};
+    } on MissingPluginException {
+      return const {};
+    } on PlatformException {
+      return const {};
+    }
+  }
+
   Future<HostCapabilities> getHostCapabilities() async {
     try {
       final data = await _channel.invokeMapMethod<Object?, Object?>('getHostCapabilities');

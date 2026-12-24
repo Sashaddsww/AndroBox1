@@ -118,6 +118,19 @@ public class MainActivity extends FlutterActivity {
                                 mainHandler.post(() -> runtimeCallback.success(probe));
                             });
                             break;
+                        case "startGuest":
+                            Number ram = call.arguments instanceof Number
+                                    ? (Number) call.arguments : 2;
+                            startGuest(ram.intValue(), result);
+                            break;
+                        case "stopGuest":
+                            GUEST.stop();
+                            keepScreenOn(false);
+                            result.success(null);
+                            break;
+                        case "getGuestStatus":
+                            result.success(GUEST.status());
+                            break;
                         case "pickSystemImage":
                             openImagePicker(result);
                             break;
@@ -125,6 +138,46 @@ public class MainActivity extends FlutterActivity {
                             result.notImplemented();
                     }
                 });
+    }
+
+    /** Static: the QEMU child process outlives Activity recreation. */
+    private static final GuestMachine GUEST = new GuestMachine();
+
+    private void keepScreenOn(boolean on) {
+        if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private void startGuest(int ramGb, MethodChannel.Result result) {
+        File external = getExternalFilesDir("cuttlefish");
+        if (external == null) {
+            result.error("storage", "Хранилище приложения недоступно.", null);
+            return;
+        }
+        File image = new File(external, CUTTLEFISH_IMAGE_ARCHIVE);
+        File host = new File(external, CUTTLEFISH_HOST_ARCHIVE);
+        if (!image.isFile() || !host.isFile()) {
+            result.error("files", "Сначала скопируй оба архива в папку Cuttlefish.", null);
+            return;
+        }
+        ioExecutor.execute(() -> {
+            // Reuses the probe: installs the runtime and checks the binary hash.
+            Map<String, Object> probe = probeQemuRuntime();
+            mainHandler.post(() -> {
+                if (!Boolean.TRUE.equals(probe.get("available"))) {
+                    result.error("runtime", String.valueOf(probe.get("message")), null);
+                    return;
+                }
+                File runtime = new File(getFilesDir(), "qemu-runtime-" + QEMU_RUNTIME_VERSION);
+                int ramMb = Math.max(2, Math.min(4, ramGb)) * 1024;
+                int cpus = Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors()));
+                GUEST.start(new File(getApplicationInfo().nativeLibraryDir, "libqemu-system-aarch64.so"),
+                        new File(runtime, "lib"), new File(runtime, "share/qemu"), image, host,
+                        new File(getFilesDir(), "guest"), ramMb, cpus);
+                keepScreenOn(true);
+                result.success(null);
+            });
+        });
     }
 
     private Map<String, Object> getCuttlefishStagingInfo() {
