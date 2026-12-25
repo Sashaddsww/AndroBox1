@@ -231,6 +231,58 @@ final class GuestDisks {
         }
     }
 
+    // ---------------------------------------------------------------- vendor bootconfig
+
+    /** Returns the bootconfig built into vendor_boot.img (header v4), or "". */
+    static String vendorBootconfig(File imageZip) throws IOException {
+        try (ZipFile zip = new ZipFile(imageZip)) {
+            ZipEntry entry = zip.getEntry("vendor_boot.img");
+            if (entry == null) throw new IOException("В image ZIP нет vendor_boot.img");
+            try (DataInputStream in = new DataInputStream(zip.getInputStream(entry))) {
+                byte[] head = new byte[2128];
+                in.readFully(head);
+                ByteBuffer b = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN);
+                if (!"VNDRBOOT".equals(new String(head, 0, 8, StandardCharsets.US_ASCII))
+                        || b.getInt(8) < 4) {
+                    return "";
+                }
+                int page = b.getInt(12);
+                int size = b.getInt(2124);
+                if (page <= 0 || size <= 0 || size > 65536) return "";
+                long offset = roundLong(head.length, page) + roundLong(b.getInt(24), page)
+                        + roundLong(b.getInt(2100), page) + roundLong(b.getInt(2112), page);
+                byte[] skip = new byte[65536];
+                for (long left = offset - head.length; left > 0; ) {
+                    int count = (int) Math.min(left, skip.length);
+                    in.readFully(skip, 0, count);
+                    left -= count;
+                }
+                byte[] config = new byte[size];
+                in.readFully(config);
+                return new String(config, StandardCharsets.UTF_8).replace("\0", "");
+            }
+        }
+    }
+
+    /**
+     * The kernel rejects the whole bootconfig if a key is defined twice, so keys
+     * already present in vendor_boot must not be repeated in ours.
+     */
+    static String withoutDefined(String ours, String builtin) {
+        java.util.Set<String> defined = new java.util.HashSet<>();
+        for (String line : builtin.split("[\n;]")) defined.add(keyOf(line));
+        StringBuilder out = new StringBuilder();
+        for (String line : ours.split("\n")) {
+            if (!defined.contains(keyOf(line))) out.append(line).append('\n');
+        }
+        return out.toString();
+    }
+
+    private static String keyOf(String line) {
+        int equals = line.indexOf('=');
+        return (equals < 0 ? line : line.substring(0, equals)).trim();
+    }
+
     // ---------------------------------------------------------------- persistent disk
 
     static void buildPersistentDisk(File disk, String privateKeyPem, String bootconfig)

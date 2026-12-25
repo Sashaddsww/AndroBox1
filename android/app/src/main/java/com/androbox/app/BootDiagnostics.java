@@ -19,7 +19,7 @@ final class BootDiagnostics {
             "reboot: Restarting|Got shutdown_command|init: Reboot start|reboot_on_failure"
             + "|Kernel panic|SIGABRT|Failed to mount|failed to mount|mount_all|fs_mgr"
             + "|F2FS-fs|EXT4-fs|set_policy|vold.*[Ff]ail|apexd.*(Failed|failed|rror)"
-            + "|enablefilecrypto|wipe_data|slot_suffix|slotselect|avb.*[Ff]ail");
+            + "|[Bb]ootconfig|enablefilecrypto|wipe_data|slot_suffix|slotselect|avb.*[Ff]ail");
 
     private final Map<String, String> notes = new LinkedHashMap<>();
     private long offset;

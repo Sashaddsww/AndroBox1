@@ -37,6 +37,7 @@ final class GuestMachine {
     private File directory;
     private volatile boolean booted;
     private volatile BootDiagnostics diagnostics = new BootDiagnostics();
+    private volatile BootDiagnostics earlyDiagnostics = new BootDiagnostics();
     private boolean cancelled;
     private Thread worker;
 
@@ -51,6 +52,7 @@ final class GuestMachine {
         cancelled = false;
         booted = false;
         diagnostics = new BootDiagnostics();
+        earlyDiagnostics = new BootDiagnostics();
         state = "preparing";
         message = "Готовлю файлы…";
         worker = new Thread(() -> {
@@ -107,7 +109,8 @@ final class GuestMachine {
         // A failed boot leaves "reboot to bootloader" and used-up slot retries in misc.
         clearMisc(osDisk);
         progress("Создаю диск загрузочного окружения…");
-        GuestDisks.buildPersistentDisk(persistent, AvbTestKey.PEM, bootconfig(ramMb));
+        GuestDisks.buildPersistentDisk(persistent, AvbTestKey.PEM, GuestDisks.withoutDefined(
+                bootconfig(ramMb), GuestDisks.vendorBootconfig(imageZip)));
 
         File serialLog = new File(directory, "serial.log");
         File consoleLog = new File(directory, "console.log");
@@ -134,6 +137,7 @@ final class GuestMachine {
         }
         while (!started.waitFor(3, java.util.concurrent.TimeUnit.SECONDS)) {
             diagnostics.scan(consoleLog);
+            earlyDiagnostics.scan(serialLog);
             if (!booted && diagnostics.recoveryLoop()) {
                 finish("failed", "Android зациклился в режиме восстановления, эмулятор остановлен. "
                         + "Причина в разделе «важное» журнала.");
@@ -269,7 +273,7 @@ final class GuestMachine {
         values.put("message", message);
         StringBuilder log = new StringBuilder();
         if (directory != null) {
-            String notable = diagnostics.report();
+            String notable = (earlyDiagnostics.report() + "\n" + diagnostics.report()).trim();
             if (!notable.isEmpty()) log.append("── важное ──\n").append(notable).append("\n\n");
             for (String name : new String[] {"qemu.log", "serial.log", "console.log"}) {
                 String text = tail(new File(directory, name), LOG_TAIL / 2);
