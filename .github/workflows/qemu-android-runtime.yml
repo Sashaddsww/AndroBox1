@@ -23,6 +23,13 @@ jobs:
           ref: 6204623c62367a5a8056e9b2584c2836f940d94e
           path: build/termux-packages
 
+      # The Termux repository no longer serves libslirp 4.9.7, and its source
+      # archive now fails the recipe checksum. Take only this newer recipe.
+      - name: Update the libslirp recipe to 4.9.9
+        run: |
+          git -C build/termux-packages fetch --depth=1 origin f3b405269de04a9e8b43de58c640313f9c628650
+          git -C build/termux-packages checkout FETCH_HEAD -- packages/libslirp
+
       - name: Prepare pinned package-builder image
         run: bash tool/build_qemu_android_prototype.sh build/termux-packages build/qemu-android-prototype prepare
 
