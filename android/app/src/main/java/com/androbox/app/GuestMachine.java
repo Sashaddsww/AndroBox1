@@ -236,7 +236,14 @@ final class GuestMachine {
                 + "androidboot.vendor.apex.com.google.emulated.camera.provider.hal="
                 + "com.google.emulated.camera.provider.hal\n"
                 + "androidboot.cuttlefish_service_bluetooth_checker=false\n"
-                + "androidboot.wifi_impl=virt_wifi\n";
+                + "androidboot.wifi_impl=virt_wifi\n"
+                // The light HAL aborts without an unprivileged vsock port and the
+                // Thread HAL without a node id; system_server then never finishes.
+                + "androidboot.vsock_lights_port=6900\n"
+                + "androidboot.vsock_lights_cid=3\n"
+                + "androidboot.openthread_node_id=1\n"
+                + "androidboot.hypervisor.vm.supported=0\n"
+                + "androidboot.hypervisor.protected_vm.supported=0\n";
     }
 
     /** Wire format: u32 command (bit 31 = response), u32 payload size, payload. */
